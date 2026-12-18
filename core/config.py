@@ -114,7 +114,9 @@ class AppConfig:
         fix("min_event_duration", 0.0 <= self.min_event_duration <= 10.0)
         fix("gesture_hold_seconds", 0.2 <= self.gesture_hold_seconds <= 5.0)
         fix("camera_index", 0 <= self.camera_index <= 20)
-        self.log_formats = [f for f in self.log_formats if f in LOG_FORMATS] if isinstance(self.log_formats, list) else ["csv"]
+        # keep known formats only, each once (a duplicate would open the same log file twice)
+        self.log_formats = (list(dict.fromkeys(f for f in self.log_formats if f in LOG_FORMATS))
+                            if isinstance(self.log_formats, list) else ["csv"])
         return warn
 
 

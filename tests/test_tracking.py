@@ -99,6 +99,49 @@ def test_export_roundtrip(tmp_path):
         export_events(evs, tmp_path / "x.xyz")
 
 
+
+def test_sqlite_export_replaces_existing_file(tmp_path):
+    evs = [_ev(t=i) for i in range(3)]
+    out = tmp_path / "x.db"
+    export_events(evs, out)
+    export_events(evs[:2], out)                       # second export overwrites, like csv/json
+    con = sqlite3.connect(out)
+    assert con.execute("select count(*) from events").fetchone()[0] == 2
+    con.close()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["x.db"]
+
+
+def test_sqlite_export_keeps_unrelated_tmp_file(tmp_path):
+    unrelated = tmp_path / "x.db.tmp"
+    unrelated.write_text("user data")
+    export_events([_ev()], tmp_path / "x.db")
+    assert unrelated.read_text() == "user data"
+
+
+def test_sqlite_export_refuses_live_log_database(tmp_path):
+    lg = EventLogger(tmp_path, ["sqlite"])            # logger still open, as during a session
+    lg.log([_ev()])
+    with pytest.raises(ValueError):
+        export_events([_ev(t=i) for i in range(4)], tmp_path / "butt3rflyx.db")
+    lg.log([_ev(t=2.0)])
+    lg.close()
+    con = sqlite3.connect(tmp_path / "butt3rflyx.db")
+    assert con.execute("select count(*) from events").fetchone()[0] == 2
+    con.close()
+
+
+def test_sqlite_export_error_is_reported_as_oserror(tmp_path, monkeypatch):
+    import logging_system.export_manager as em
+
+    def broken_connect(*_a, **_k):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(em.sqlite3, "connect", broken_connect)
+    with pytest.raises(OSError, match="SQLite export failed"):
+        export_events([_ev()], tmp_path / "x.db")
+    assert list(tmp_path.iterdir()) == []
+
+
 # ---------------- configuration ----------------
 def test_config_roundtrip(tmp_path):
     p = tmp_path / "c.json"
@@ -128,6 +171,13 @@ def test_config_invalid_values_are_repaired(tmp_path):
     assert cfg.performance_mode == "balanced" and cfg.pose_confidence == 0.5
     assert cfg.mirror is True and cfg.log_formats == ["csv"]
     assert len(warn) >= 3
+
+
+def test_config_duplicate_log_formats_are_removed(tmp_path):
+    p = tmp_path / "c.json"
+    p.write_text(json.dumps({"log_formats": ["csv", "json", "csv", "pdf", ["csv"], {"a": 1}, "json"]}))
+    cfg, _ = load_config(p)
+    assert cfg.log_formats == ["csv", "json"]
 
 
 def test_privacy_defaults():
