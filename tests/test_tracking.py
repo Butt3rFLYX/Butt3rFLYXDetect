@@ -99,6 +99,34 @@ def test_export_roundtrip(tmp_path):
         export_events(evs, tmp_path / "x.xyz")
 
 
+
+def test_sqlite_export_replaces_existing_file(tmp_path):
+    evs = [_ev(t=i) for i in range(3)]
+    out = tmp_path / "x.db"
+    export_events(evs, out)
+    export_events(evs[:2], out)                       # second export overwrites, like csv/json
+    con = sqlite3.connect(out)
+    assert con.execute("select count(*) from events").fetchone()[0] == 2
+    con.close()
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_sqlite_export_over_live_log_database(tmp_path):
+    lg = EventLogger(tmp_path, ["sqlite"])            # different table layout (id, session, ...)
+    lg.log([_ev()])
+    lg.close()
+    out = export_events([_ev(t=i) for i in range(4)], tmp_path / "butt3rflyx.db")
+    con = sqlite3.connect(out)
+    assert con.execute("select count(*) from events").fetchone()[0] == 4
+    con.close()
+
+
+def test_sqlite_export_error_is_reported_as_oserror(tmp_path):
+    blocker = tmp_path / "x.db.tmp"
+    blocker.mkdir()                                   # tmp path is a directory -> sqlite cannot open it
+    with pytest.raises(OSError):
+        export_events([_ev()], tmp_path / "x.db")
+
 # ---------------- configuration ----------------
 def test_config_roundtrip(tmp_path):
     p = tmp_path / "c.json"
