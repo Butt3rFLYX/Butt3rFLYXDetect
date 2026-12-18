@@ -158,6 +158,13 @@ def test_config_invalid_values_are_repaired(tmp_path):
     assert len(warn) >= 3
 
 
+def test_config_duplicate_log_formats_are_removed(tmp_path):
+    p = tmp_path / "c.json"
+    p.write_text(json.dumps({"log_formats": ["csv", "json", "csv", "pdf", "json"]}))
+    cfg, _ = load_config(p)
+    assert cfg.log_formats == ["csv", "json"]
+
+
 def test_privacy_defaults():
     c = AppConfig()
     assert c.face_identity is False and c.gesture_control is False and c.logging_enabled is False
