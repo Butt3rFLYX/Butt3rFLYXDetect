@@ -5,6 +5,7 @@ import csv
 import json
 import os
 import sqlite3
+import tempfile
 from pathlib import Path
 
 from core.action_engine import EventRecord
@@ -32,11 +33,14 @@ def export_events(events: list[EventRecord], path: Path | str, fmt: str | None =
                 conf = f" ({r['confidence'] * 100:.0f}%)" if r["confidence"] is not None else ""
                 f.write(f"{r['timestamp']}  {ev.text}{conf}\n")
     elif fmt == "sqlite":
-        # Build the database in a temporary file and move it into place, so an existing file
-        # at `path` is replaced like the other formats instead of being appended to (or
-        # failing on a different table layout, e.g. the live log database).
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.unlink(missing_ok=True)
+        if _is_event_log_db(path):
+            raise ValueError(f"{path.name} is the live event log database; choose another file name.")
+        # Build the database in a fresh temporary file next to the target and move it into
+        # place, so an existing export at `path` is replaced like the other formats instead
+        # of being appended to.
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+        os.close(fd)
+        tmp = Path(tmp_name)
         try:
             con = sqlite3.connect(str(tmp))
             try:
@@ -56,3 +60,22 @@ def export_events(events: list[EventRecord], path: Path | str, fmt: str | None =
     else:
         raise ValueError(f"Unknown export format: {fmt}")
     return path
+
+
+def _is_event_log_db(path: Path) -> bool:
+    """True if `path` is a database written by EventLogger (its events table has a session column).
+
+    Replacing it would discard the logged history and, while logging runs, leave the logger
+    writing into a deleted file.
+    """
+    if not path.is_file():
+        return False
+    try:
+        con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            cols = [row[1] for row in con.execute("PRAGMA table_info(events)")]
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return False
+    return "session" in cols
