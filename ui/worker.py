@@ -46,6 +46,7 @@ class VisionWorker(QThread):
     camera_state = Signal(bool, str)
     command = Signal(str)                 # gesture-control commands
     error = Signal(str)
+    recording_failed = Signal(str)        # recording could not start / stopped on its own
 
     def __init__(self, cfg: AppConfig) -> None:
         super().__init__()
@@ -145,8 +146,8 @@ class VisionWorker(QThread):
                     if cmd:
                         self.command.emit(cmd)
                 img = renderer.render(frame, fa, now - t_start, self.paused, progress)
-                if self.recording and self._writer is not None:
-                    self._writer.write(qimage_to_bgr(img))
+                if self.recording and self._writer is not None and not self._writer.write(qimage_to_bgr(img)):
+                    self._recording_failed(f"Recording failed: could not open a video writer for {self.rec_path}")
                 self.status = dict(pipe.status)
                 packet = FramePacket(
                     image=img, fps=fps.tick(),
@@ -196,11 +197,24 @@ class VisionWorker(QThread):
         self.models_ready.emit(dict(pipe.status))
         return cam
 
+    def _recording_failed(self, msg: str) -> None:
+        """Stop recording and tell the GUI, so the REC indicator never claims a recording
+        that is not actually being written."""
+        self._toggle_recording(False, self.cfg)
+        self.rec_path = None
+        self.recording_failed.emit(msg)
+
     def _toggle_recording(self, on: bool, cfg: AppConfig) -> None:
         import cv2
         if on and not self.recording:
             d = cfg.resolve(cfg.recording_dir)
-            d.mkdir(parents=True, exist_ok=True)
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                # e.g. no write permission: report it instead of crashing the whole worker
+                self.rec_path = None
+                self.recording_failed.emit(f"Recording could not be started: {e}")
+                return
             self.rec_path = d / f"butt3rflyx_{datetime.now():%Y%m%d_%H%M%S}.mp4"
             self._pending_writer = True
             self.recording = True
@@ -217,11 +231,15 @@ class VisionWorker(QThread):
                 def __init__(s, path, fps):
                     s.path, s.fps, s.w = path, fps, None
 
-                def write(s, frame):
+                def write(s, frame) -> bool:
+                    """Write one frame; False if the video file could not be opened."""
                     if s.w is None:
                         h, w = frame.shape[:2]
                         s.w = cv2.VideoWriter(str(s.path), cv2.VideoWriter_fourcc(*"mp4v"), s.fps, (w, h))
+                    if not s.w.isOpened():
+                        return False
                     s.w.write(frame)
+                    return True
 
                 def release(s):
                     if s.w is not None:

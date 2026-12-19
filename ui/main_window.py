@@ -134,6 +134,7 @@ class MainWindow(QMainWindow):
         worker.camera_state.connect(self.on_camera)
         worker.command.connect(self.on_command)
         worker.error.connect(self.on_error)
+        worker.recording_failed.connect(self.on_recording_failed)
         self._apply_ui_cfg()
 
     # ------------------------------------------------------------------
@@ -247,6 +248,13 @@ class MainWindow(QMainWindow):
     def on_error(self, msg: str) -> None:
         self.timeline.add_system(msg.splitlines()[0][:160], RED)
         print(msg)
+
+    def on_recording_failed(self, msg: str) -> None:
+        # untoggle the REC button without asking the worker to stop again
+        self.b_rec.blockSignals(True)
+        self.b_rec.setChecked(False)
+        self.b_rec.blockSignals(False)
+        self.on_error(msg)
 
     # ------------------------------------------------------------------
     def set_paused(self, on: bool) -> None:
