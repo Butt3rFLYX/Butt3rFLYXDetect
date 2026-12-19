@@ -15,7 +15,7 @@ Evolved from `action_recognition_app.py` (still included and runnable, see [Lega
 1. [Quick start](#quick-start) · 2. [Requirements](#requirements) · 3. [Usage & keys](#usage--keyboard-shortcuts)
 4. [Settings](#settings) · 5. [What is detected?](#what-is-detected) · 6. [Models & cameras](#supported-models--cameras)
 7. [Performance](#performance) · 8. [Logging & export](#logging--export) · 9. [Privacy](#privacy)
-10. [Limitations](#detection-limitations) · 11. [Troubleshooting](#troubleshooting) · 12. [Tests](#tests) · 13. [Architecture](#architecture)
+10. [Limitations](#detection-limitations) · 11. [Troubleshooting](#troubleshooting) · 12. [Tests](#tests) · 13. [Architecture](#architecture) · 14. [License](#license)
 
 ---
 
@@ -218,9 +218,9 @@ Details in [`docs/limitations.md`](docs/limitations.md). Key points:
 python -m pytest -q
 ```
 
-99 tests: geometry, all postures, movements and transitions (synthetic sequences), hand/finger gestures
+108 tests: geometry, all postures, movements and transitions (synthetic sequences), hand/finger gestures
 and hand movements, head/gaze, tracking IDs, event engine (debouncing, duration), logging/export in all
-formats, configuration (incl. corrupted file), gesture control, error handling (missing models/camera),
+formats, configuration (incl. corrupted file), gesture control, error handling (missing models/camera, failed recording),
 real models on sample photos, and rendering of intro, HUD and dashboard (offscreen).
 **Only testable with a real webcam:** live accuracy, camera reconnection, gesture control in everyday use,
 actual FPS on your hardware.
@@ -252,7 +252,7 @@ Butt3rFLYX/
 │   ├── cyber_intro.py, main_window.py, dashboard.py, hud_renderer.py,
 │   ├── settings_window.py, worker.py, view_model.py, theme.py, i18n.py
 ├── logging_system/            event_logger.py, export_manager.py
-├── tests/                     99 automated tests
+├── tests/                     108 automated tests
 ├── tools/gen_features.py      generates docs/features.md
 ├── docs/                      features.md, architecture.md, limitations.md, README_original.md
 └── assets/                    logo/, sounds/ (intro sound is generated synthetically), animations/
@@ -269,3 +269,7 @@ python main.py --legacy --mirror --log actions.csv
 ```
 
 (all options of `action_recognition_app.py` are passed through; original README: `docs/README_original.md`).
+
+## License
+
+Butt3rFLYX is licensed under the GNU Affero General Public License v3.0, see [`LICENSE`](LICENSE).
