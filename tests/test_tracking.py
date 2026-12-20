@@ -180,6 +180,29 @@ def test_config_duplicate_log_formats_are_removed(tmp_path):
     assert cfg.log_formats == ["csv", "json"]
 
 
+@pytest.mark.parametrize("bad", ["0x0", "1280x0", "0x720", "8x8", "99999x720", "1280x720x3",
+                                 "x", "1280x", "-640x480", "640 x 480", "\u00b2x3", "\uff11\uff12\uff18\uff10x720"])
+def test_config_invalid_resolution_is_repaired(tmp_path, bad):
+    p = tmp_path / "c.json"
+    p.write_text(json.dumps({"resolution": bad}))
+    cfg, warn = load_config(p)
+    assert cfg.resolution == AppConfig().resolution and any("resolution" in w for w in warn)
+    assert cfg.frame_size == (1280, 720)
+
+
+@pytest.mark.parametrize("good, size", [("640x480", (640, 480)), ("1920X1080", (1920, 1080)),
+                                        ("16x16", (16, 16)), ("8192x4320", (8192, 4320))])
+def test_config_valid_resolution_is_kept(tmp_path, good, size):
+    p = tmp_path / "c.json"
+    p.write_text(json.dumps({"resolution": good}))
+    cfg, warn = load_config(p)
+    assert warn == [] and cfg.resolution == good and cfg.frame_size == size
+
+
+def test_frame_size_never_returns_zero():
+    assert AppConfig(resolution="0x0").frame_size == (1280, 720)
+
+
 def test_privacy_defaults():
     c = AppConfig()
     assert c.face_identity is False and c.gesture_control is False and c.logging_enabled is False
