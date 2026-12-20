@@ -1,0 +1,116 @@
+"""Event logging must fail visibly and cleanly, never crash the analysis worker."""
+import errno
+import sqlite3
+
+import pytest
+
+from core.action_engine import EventRecord
+from core.config import AppConfig
+from logging_system import event_logger
+from logging_system.event_logger import DB_NAME, EventLogger
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+def _event(t=1.0):
+    return EventRecord(timestamp="2026-12-20T13:00:00", person_id=1, event_type="state",
+                       label="standing", text="P1 standing", t=t)
+
+
+def _corrupt_db(log_dir):
+    log_dir.mkdir(parents=True, exist_ok=True)
+    (log_dir / DB_NAME).write_bytes(b"this is not a sqlite database" * 100)
+
+
+def test_corrupt_database_raises_oserror_and_closes_opened_files(tmp_path, monkeypatch):
+    opened = []
+    real_open = open
+
+    def tracking_open(*a, **k):
+        f = real_open(*a, **k)
+        opened.append(f)
+        return f
+
+    monkeypatch.setattr(event_logger, "open", tracking_open, raising=False)
+    _corrupt_db(tmp_path)
+    with pytest.raises(OSError, match="could not be opened"):
+        EventLogger(tmp_path, ["csv", "json", "sqlite"])
+    assert len(opened) == 2 and all(f.closed for f in opened)
+
+
+def test_sqlite_write_error_is_reported_as_oserror(tmp_path):
+    lg = EventLogger(tmp_path, ["sqlite"])
+    try:
+        con = sqlite3.connect(tmp_path / DB_NAME)
+        con.execute("DROP TABLE events")       # next INSERT fails inside the logger
+        con.commit()
+        con.close()
+        with pytest.raises(OSError, match="SQLite log write failed"):
+            lg.log([_event()])
+    finally:
+        lg.close()
+
+
+def test_file_write_error_propagates_as_oserror(tmp_path):
+    class _FullDisk:
+        def write(self, _):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        def flush(self):
+            pass
+
+        def close(self):
+            pass
+
+    lg = EventLogger(tmp_path, ["json"])
+    real = lg._files["json"]
+    lg._files["json"] = _FullDisk()
+    try:
+        with pytest.raises(OSError):
+            lg.log([_event()])
+    finally:
+        real.close()
+        lg.close()
+
+
+def test_close_is_idempotent(tmp_path):
+    lg = EventLogger(tmp_path, ["csv", "sqlite"])
+    lg.close()
+    lg.close()
+
+
+def _worker(cfg):
+    from ui.worker import VisionWorker
+    w = VisionWorker(cfg)
+    msgs = []
+    w.error.connect(msgs.append)
+    return w, msgs
+
+
+def test_worker_stops_logging_on_write_error(qapp, tmp_path):
+    cfg = AppConfig(logging_enabled=True, log_formats=["csv"], log_dir=str(tmp_path))
+    w, msgs = _worker(cfg)
+    w._set_logging(cfg)
+    lg = w.logger
+    assert lg is not None
+
+    def broken_log(_events):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    lg.log = broken_log
+    w._log_events([_event()])                  # used to raise and kill the worker thread
+    assert w.logger is None and lg._files == {}
+    assert len(msgs) == 1 and msgs[0].startswith("Logging stopped")
+
+
+def test_worker_reports_unopenable_log_database(qapp, tmp_path):
+    _corrupt_db(tmp_path)
+    cfg = AppConfig(logging_enabled=True, log_formats=["sqlite"], log_dir=str(tmp_path))
+    w, msgs = _worker(cfg)
+    w._set_logging(cfg)                        # sqlite3.DatabaseError used to escape here
+    assert w.logger is None
+    assert len(msgs) == 1 and "could not be started" in msgs[0]
