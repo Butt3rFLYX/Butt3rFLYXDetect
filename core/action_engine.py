@@ -156,6 +156,11 @@ class ActionEngine:
         if pid in self.persons:
             self.persons[pid].name_votes[name] += 1
 
+    def clear_names(self) -> None:
+        """Forget all names from face identity; everyone is shown as PERSON nnn again."""
+        for st in self.persons.values():
+            st.name_votes.clear()
+
     # ------------------------------------------------------------------
     def process(self, t: float, detections: list[PoseDetection], pids: list[int], tracker_events,
                 hands: list[RawHand] | None, faces: list[RawFace] | None,
