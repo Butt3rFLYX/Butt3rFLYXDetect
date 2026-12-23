@@ -136,6 +136,8 @@ class MainWindow(QMainWindow):
         worker.camera_state.connect(self.on_camera)
         worker.command.connect(self.on_command)
         worker.error.connect(self.on_error)
+        worker.recording_started.connect(self.on_recording_started)
+        worker.recording_stopped.connect(self.on_recording_stopped)
         worker.recording_failed.connect(self.on_recording_failed)
         self._apply_ui_cfg()
 
@@ -268,12 +270,13 @@ class MainWindow(QMainWindow):
         self.b_pause.setText(("▶  RESUME" if on else "❚❚  " + tr("pause", self.cfg.language)))
 
     def set_recording(self, on: bool) -> None:
-        self.worker.set_recording(on)
-        if on:
-            self.timeline.add_system("VIDEO RECORDING STARTED (explicit user action)", RED)
-        else:
-            path = getattr(self.worker, "rec_path", None)
-            self.timeline.add_system(f"RECORDING STOPPED{(' -> ' + str(path)) if path else ''}", YELLOW)
+        self.worker.set_recording(on)        # the timeline entry follows when the worker confirms it
+
+    def on_recording_started(self, _path: str) -> None:
+        self.timeline.add_system("VIDEO RECORDING STARTED (explicit user action)", RED)
+
+    def on_recording_stopped(self, path: str) -> None:
+        self.timeline.add_system(f"RECORDING STOPPED{' -> ' + path if path else ' (NO FRAMES RECORDED)'}", YELLOW)
 
     def set_logging(self, on: bool) -> None:
         if self.cfg.logging_enabled != on:

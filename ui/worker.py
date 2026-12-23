@@ -81,6 +81,8 @@ class VisionWorker(QThread):
     camera_state = Signal(bool, str)
     command = Signal(str)                 # gesture-control commands
     error = Signal(str)
+    recording_started = Signal(str)       # path, once the first frame is in the file
+    recording_stopped = Signal(str)       # path, or "" if no frame was recorded
     recording_failed = Signal(str)        # recording could not start / stopped on its own
 
     def __init__(self, cfg: AppConfig) -> None:
@@ -107,7 +109,8 @@ class VisionWorker(QThread):
         self.paused = paused
 
     def set_recording(self, on: bool) -> None:
-        self._rec_request = on
+        with QMutexLocker(self._mutex):
+            self._rec_request = on
 
     def stop(self) -> None:
         self._running = False
@@ -142,12 +145,12 @@ class VisionWorker(QThread):
                 loop_t0 = time.perf_counter()
                 with QMutexLocker(self._mutex):
                     new_cfg, self._pending_cfg = self._pending_cfg, None
+                    rec_request, self._rec_request = self._rec_request, None
                 if new_cfg is not None:
                     cam = self._apply_config(cfg, new_cfg, cam, pipe, renderer, gestures)
                     cfg = self.cfg = new_cfg
-                if self._rec_request is not None:
-                    self._toggle_recording(self._rec_request, cfg)
-                    self._rec_request = None
+                if rec_request is not None:
+                    self._toggle_recording(rec_request, cfg)
 
                 frame = cam.read()
                 ok = frame is not None
@@ -181,8 +184,8 @@ class VisionWorker(QThread):
                     if cmd:
                         self.command.emit(cmd)
                 img = renderer.render(frame, fa, now - t_start, self.paused, progress)
-                if self.recording and self._writer is not None and not self._writer.write(qimage_to_bgr(img), now):
-                    self._recording_failed(f"Recording failed: could not open a video writer for {self.rec_path}")
+                if self.recording:
+                    self._record(qimage_to_bgr(img), now)
                 self.status = dict(pipe.status)
                 packet = FramePacket(
                     image=img, fps=fps.tick(),
@@ -242,10 +245,25 @@ class VisionWorker(QThread):
         self.models_ready.emit(dict(pipe.status))
         return cam
 
+    def _record(self, frame, now: float) -> None:
+        first = self._writer.written == 0
+        if not self._writer.write(frame, now):
+            self._recording_failed(f"Recording failed: could not open a video writer for {self.rec_path}")
+        elif first:
+            self.recording_started.emit(str(self.rec_path))
+
+    def _close_video(self) -> int:
+        """Finish the video file; returns the number of recorded frames."""
+        video, self._writer, self.recording = self._writer, None, False
+        if video is None:
+            return 0
+        video.release()
+        return video.written
+
     def _recording_failed(self, msg: str) -> None:
         """Stop recording and tell the GUI, so the REC indicator never claims a recording
         that is not actually being written."""
-        self._toggle_recording(False, self.cfg)
+        self._close_video()
         self.rec_path = None
         self.recording_failed.emit(msg)
 
@@ -260,12 +278,7 @@ class VisionWorker(QThread):
                 self.recording_failed.emit(f"Recording could not be started: {e}")
                 return
             self.rec_path = d / f"butt3rflyx_{datetime.now():%Y%m%d_%H%M%S}.mp4"
-            self.recording = True
-            self._writer = None
-        elif not on and self.recording:
-            self.recording = False
-            if self._writer is not None:
-                self._writer.release()
-            self._writer = None
-        if self.recording and self._writer is None:
             self._writer = _VideoFile(self.rec_path, max(cfg.target_fps, 10))
+            self.recording = True
+        elif not on and self.recording:
+            self.recording_stopped.emit(str(self.rec_path) if self._close_video() else "")

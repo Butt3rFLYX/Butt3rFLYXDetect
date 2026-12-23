@@ -106,3 +106,47 @@ def test_long_interruption_is_cut_out(tmp_path):
         video.write(frame, t)
     video.release()
     assert video.written == 8                   # 0.1 s + one frame + 0.1 s, not 1800 still frames
+
+
+def test_start_and_stop_are_reported_when_they_really_happen(qapp, tmp_path):
+    from ui.main_window import MainWindow
+    cfg = AppConfig(recording_dir=str(tmp_path / "rec"))
+    worker, failed = _worker(cfg)
+    win = MainWindow(cfg, tmp_path / "cfg.json", worker)
+
+    def entries():
+        return [win.timeline.item(i).text() for i in range(win.timeline.count()) if "RECORDING" in win.timeline.item(i).text()]
+
+    win.b_rec.setChecked(True)
+    worker._toggle_recording(True, cfg)
+    assert entries() == []                      # nothing recorded yet
+    for t in (1.0, 1.1):
+        worker._record(np.zeros((64, 64, 3), np.uint8), t)
+    assert len(entries()) == 1 and "RECORDING STARTED" in entries()[0]
+    worker._toggle_recording(False, cfg)
+    assert len(entries()) == 2 and str(worker.rec_path) in entries()[0]
+    assert worker.rec_path.exists() and failed == []
+    win.close()
+
+
+def test_stop_without_frames_names_no_file(qapp, tmp_path):
+    cfg = AppConfig(recording_dir=str(tmp_path / "rec"))
+    w, failed = _worker(cfg)
+    stopped = []
+    w.recording_stopped.connect(stopped.append)
+    w._toggle_recording(True, cfg)
+    w._toggle_recording(False, cfg)
+    assert stopped == [""] and failed == [] and w.recording is False
+
+
+def test_failed_writer_is_reported_once_and_never_as_started(qapp, tmp_path, monkeypatch):
+    from ui.worker import _VideoFile
+    monkeypatch.setattr(_VideoFile, "write", lambda *_: False)
+    cfg = AppConfig(recording_dir=str(tmp_path / "rec"))
+    w, failed = _worker(cfg)
+    other = []
+    w.recording_started.connect(other.append)
+    w.recording_stopped.connect(other.append)
+    w._toggle_recording(True, cfg)
+    w._record(np.zeros((8, 8, 3), np.uint8), 1.0)
+    assert len(failed) == 1 and other == [] and w.recording is False
