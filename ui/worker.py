@@ -128,7 +128,7 @@ class VisionWorker(QThread):
                     if fa.events:
                         self.events_ready.emit(fa.events)
                         if self.logger is not None:
-                            self.logger.log(fa.events)
+                            self._log_events(fa.events)
                 progress = None
                 if cfg.gesture_control and fa is not None or (cfg.gesture_control and self.paused):
                     keys = set()
@@ -166,6 +166,16 @@ class VisionWorker(QThread):
                 self.logger.close()
             cam.release()
             pipe.close()
+
+    def _log_events(self, events) -> None:
+        """A log write error (disk full, log folder removed, ...) stops logging with a visible
+        message instead of crashing the worker thread and with it the whole analysis."""
+        try:
+            self.logger.log(events)
+        except OSError as e:
+            self.logger.close()
+            self.logger = None
+            self.error.emit(f"Logging stopped: {e}")
 
     def _set_logging(self, cfg: AppConfig) -> None:
         if self.logger is not None:

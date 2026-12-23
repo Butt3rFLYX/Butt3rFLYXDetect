@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -22,6 +23,16 @@ PERFORMANCE_PROFILES = {
 }
 RESOLUTIONS = ["640x480", "960x540", "1280x720", "1920x1080"]
 LOG_FORMATS = ["csv", "json", "txt", "sqlite"]
+MIN_SIDE, MAX_SIDE = 16, 8192            # sane bounds for one side of a camera resolution
+
+
+def parse_resolution(value) -> tuple[int, int] | None:
+    """'1280x720' -> (1280, 720); None if malformed or a side is outside MIN_SIDE..MAX_SIDE."""
+    m = re.fullmatch(r"(\d{1,5})x(\d{1,5})", str(value).strip().lower(), re.ASCII)
+    if not m:
+        return None
+    w, h = int(m.group(1)), int(m.group(2))
+    return (w, h) if MIN_SIDE <= w <= MAX_SIDE and MIN_SIDE <= h <= MAX_SIDE else None
 
 
 @dataclass
@@ -82,11 +93,7 @@ class AppConfig:
 
     @property
     def frame_size(self) -> tuple[int, int]:
-        try:
-            w, h = (int(x) for x in self.resolution.lower().split("x"))
-            return w, h
-        except ValueError:
-            return 1280, 720
+        return parse_resolution(self.resolution) or (1280, 720)
 
     def resolve(self, rel: str) -> Path:
         p = Path(os.path.expanduser(rel))
@@ -106,7 +113,7 @@ class AppConfig:
         fix("language", self.language in ("en", "de"))
         fix("device", self.device in ("auto", "cpu", "mps", "cuda"))
         fix("export_format", self.export_format in LOG_FORMATS)
-        fix("resolution", "x" in str(self.resolution) and all(p.isdigit() for p in str(self.resolution).split("x")))
+        fix("resolution", parse_resolution(self.resolution) is not None)
         fix("target_fps", 1 <= self.target_fps <= 240)
         fix("pose_confidence", 0.05 <= self.pose_confidence <= 0.95)
         fix("keypoint_confidence", 0.05 <= self.keypoint_confidence <= 0.95)
