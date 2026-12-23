@@ -134,3 +134,34 @@ def test_window_shows_logging_off_after_it_stopped(qapp, tmp_path):
     win.b_log.setChecked(False)                         # switched off by the user -> saved
     assert not load_config(path)[0].logging_enabled
     win.close()
+
+
+def test_logging_can_be_restarted_before_the_worker_saw_it_off(qapp, tmp_path):
+    cfg = AppConfig(logging_enabled=True, log_formats=["csv"], log_dir=str(tmp_path))
+    w, _ = _worker(cfg)
+    assert w.logger is None                    # stopped after an error; old and new config are equal
+    w._update_logging(cfg, cfg)
+    running = w.logger
+    assert running is not None
+    w._update_logging(cfg, cfg)
+    assert w.logger is running                 # a running logger is left alone
+    running.close()
+
+
+def test_opt_out_in_the_dialog_is_saved_even_if_logging_failed_meanwhile(qapp, tmp_path, monkeypatch):
+    from core.config import load_config
+    from ui.main_window import MainWindow
+    from ui.settings_window import SettingsDialog
+    cfg = AppConfig(logging_enabled=True, log_dir=str(tmp_path))
+    w, _ = _worker(cfg)
+    win = MainWindow(cfg, tmp_path / "config.json", w)
+
+    def fail_then_opt_out(dialog):
+        w.logging_stopped.emit()
+        dialog.log_on.setChecked(False)
+        return 1
+
+    monkeypatch.setattr(SettingsDialog, "exec", fail_then_opt_out)
+    win.open_settings()
+    assert not load_config(tmp_path / "config.json")[0].logging_enabled
+    win.close()

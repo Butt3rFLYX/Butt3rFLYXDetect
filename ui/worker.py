@@ -229,6 +229,12 @@ class VisionWorker(QThread):
                 self.error.emit(f"Logging could not be started: {e}")
                 self.logging_stopped.emit()
 
+    def _update_logging(self, old: AppConfig, new: AppConfig) -> None:
+        changed = (old.logging_enabled, old.log_formats, old.log_dir) != (new.logging_enabled, new.log_formats, new.log_dir)
+        # logger missing although wanted: it stopped after an error and was switched on again
+        if changed or (new.logging_enabled and self.logger is None):
+            self._set_logging(new)
+
     def _apply_config(self, old: AppConfig, new: AppConfig, cam, pipe, renderer, gestures):
         renderer.cfg = new
         gestures.hold_seconds = new.gesture_hold_seconds
@@ -243,8 +249,7 @@ class VisionWorker(QThread):
             if pipe.pose is not None:
                 pipe.pose.reset_tracking()
         pipe.apply_config(new)
-        if (old.logging_enabled, old.log_formats, old.log_dir) != (new.logging_enabled, new.log_formats, new.log_dir):
-            self._set_logging(new)
+        self._update_logging(old, new)
         self.models_ready.emit(dict(pipe.status))
         return cam
 

@@ -314,9 +314,12 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "EXPORT FAILED", str(e))
 
     def open_settings(self) -> None:
+        logging_before = self.cfg.logging_enabled
         dlg = SettingsDialog(self.cfg, self)
         if dlg.exec():
             self.cfg = dlg.result_config()
+            if self.cfg.logging_enabled != logging_before:      # an explicit choice is always saved,
+                self.overrides.pop("logging_enabled", None)     # even if logging failed meanwhile
             self.b_log.blockSignals(True)
             self.b_log.setChecked(self.cfg.logging_enabled)
             self.b_log.blockSignals(False)
