@@ -93,17 +93,7 @@ class VisionPipeline:
         say("hands", self.status["hands"])
         self._load_face()
         say("face", self.status["face"])
-        if cfg.face_identity:
-            try:
-                from .face_identity import FaceIdentifier
-                d = cfg.resolve(cfg.known_faces_dir)
-                if not d.is_dir():
-                    self.status["identity"] = f"error: folder {d.name} missing"
-                else:
-                    self.face_id = FaceIdentifier(str(d))
-                    self.status["identity"] = f"online ({self.face_id.summary})"
-            except ImportError:
-                self.status["identity"] = "error: face_recognition not installed"
+        self._load_identity()
         say("identity", self.status["identity"])
 
     def _load_hands(self) -> None:
@@ -133,6 +123,29 @@ class VisionPipeline:
             self.status["face"] = "online"
         except (OptionalModelError, RuntimeError, ValueError) as e:
             self.status["face"] = f"error: {e}"
+
+    def _load_identity(self) -> None:
+        """Start or stop the optional face naming. Known faces and names already given are dropped
+        first, so switching it off (or changing the folder) takes effect immediately."""
+        cfg = self.cfg
+        self.face_id = None
+        self.engine.clear_names()
+        if not cfg.face_identity:
+            self.status["identity"] = "disabled"
+            return
+        d = cfg.resolve(cfg.known_faces_dir)
+        try:
+            if not d.is_dir():
+                self.status["identity"] = f"error: folder {d.name} missing"
+                return
+            from .face_identity import FaceIdentifier
+            self.face_id = FaceIdentifier(str(d))
+            self.status["identity"] = f"online ({self.face_id.summary})"
+        except (ImportError, SystemExit):
+            # face_recognition calls quit() when its model package cannot be imported
+            self.status["identity"] = "error: face_recognition not installed"
+        except (OSError, RuntimeError, ValueError) as e:     # unreadable folder, broken dlib model file
+            self.status["identity"] = f"error: {e}"
 
     def apply_config(self, new: AppConfig) -> None:
         """Apply changed settings without restarting the app."""
@@ -169,6 +182,9 @@ class VisionPipeline:
         if (old.enable_head != new.enable_head or old.performance_mode != new.performance_mode
                 or (new.enable_head and self.face is None)):
             self._load_face()
+        if (old.face_identity != new.face_identity or old.known_faces_dir != new.known_faces_dir
+                or (new.face_identity and self.face_id is None)):
+            self._load_identity()
 
     # ------------------------------------------------------------------
     def process(self, frame: np.ndarray, t: float | None = None) -> FrameAnalysis:
