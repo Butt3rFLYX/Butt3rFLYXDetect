@@ -2,6 +2,7 @@
 import csv
 import json
 import sqlite3
+from contextlib import closing
 
 import numpy as np
 import pytest
@@ -67,6 +68,18 @@ def test_sensitivity_configuration():
 
 
 # ---------------- logging / export ----------------
+def _count_events(db_path) -> int:
+    """Row count of the events table; always closes the connection (sqlite3's
+    own context manager only commits, it does not close)."""
+    with closing(sqlite3.connect(db_path)) as con:
+        return con.execute("select count(*) from events").fetchone()[0]
+
+
+def _read_csv(path) -> list[dict]:
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
 def _ev(t=1.0, label="standing", pid=1, conf=0.9):
     return EventRecord(timestamp="2026-11-19T17:30:05.000", person_id=pid, event_type="state", label=label,
                        text=f"PERSON {pid:03d} IS {label.upper()}", posture="standing", movement="walking",
@@ -78,23 +91,21 @@ def test_event_logger_all_formats(tmp_path):
     n = lg.log([_ev(), _ev(), _ev(label="walking")])          # exact duplicate in the same frame is dropped
     lg.close()
     assert n == 2
-    rows = list(csv.DictReader(open(next(tmp_path.glob("*.csv")))))
+    rows = _read_csv(next(tmp_path.glob("*.csv")))
     assert rows[0]["label"] == "standing" and float(rows[0]["confidence"]) == 0.9
-    lines = [json.loads(x) for x in open(next(tmp_path.glob("*.jsonl")))]
+    lines = [json.loads(x) for x in next(tmp_path.glob("*.jsonl")).read_text(encoding="utf-8").splitlines()]
     assert lines[1]["label"] == "walking" and lines[0]["person_id"] == 1
-    assert "PERSON 001" in next(tmp_path.glob("*.txt")).read_text()
-    con = sqlite3.connect(tmp_path / "butt3rflyx.db")
-    assert con.execute("select count(*) from events").fetchone()[0] == 2
+    assert "PERSON 001" in next(tmp_path.glob("*.txt")).read_text(encoding="utf-8")
+    assert _count_events(tmp_path / "butt3rflyx.db") == 2
 
 
 def test_export_roundtrip(tmp_path):
     evs = [_ev(t=i, pid=i % 2 + 1) for i in range(5)]
-    data = json.loads(export_events(evs, tmp_path / "x.json").read_text())
+    data = json.loads(export_events(evs, tmp_path / "x.json").read_text(encoding="utf-8"))
     assert len(data) == 5 and data[0]["head_direction"] == "head_left"
-    assert len(list(csv.DictReader(open(export_events(evs, tmp_path / "x.csv"))))) == 5
-    assert export_events(evs, tmp_path / "x.txt").read_text().count("\n") == 5
-    con = sqlite3.connect(export_events(evs, tmp_path / "x.db"))
-    assert con.execute("select count(*) from events").fetchone()[0] == 5
+    assert len(_read_csv(export_events(evs, tmp_path / "x.csv"))) == 5
+    assert export_events(evs, tmp_path / "x.txt").read_text(encoding="utf-8").count("\n") == 5
+    assert _count_events(export_events(evs, tmp_path / "x.db")) == 5
     with pytest.raises(ValueError):
         export_events(evs, tmp_path / "x.xyz")
 
@@ -105,9 +116,7 @@ def test_sqlite_export_replaces_existing_file(tmp_path):
     out = tmp_path / "x.db"
     export_events(evs, out)
     export_events(evs[:2], out)                       # second export overwrites, like csv/json
-    con = sqlite3.connect(out)
-    assert con.execute("select count(*) from events").fetchone()[0] == 2
-    con.close()
+    assert _count_events(out) == 2
     assert sorted(p.name for p in tmp_path.iterdir()) == ["x.db"]
 
 
@@ -125,9 +134,7 @@ def test_sqlite_export_refuses_live_log_database(tmp_path):
         export_events([_ev(t=i) for i in range(4)], tmp_path / "butt3rflyx.db")
     lg.log([_ev(t=2.0)])
     lg.close()
-    con = sqlite3.connect(tmp_path / "butt3rflyx.db")
-    assert con.execute("select count(*) from events").fetchone()[0] == 2
-    con.close()
+    assert _count_events(tmp_path / "butt3rflyx.db") == 2
 
 
 def test_sqlite_export_error_is_reported_as_oserror(tmp_path, monkeypatch):
