@@ -150,3 +150,38 @@ def test_failed_writer_is_reported_once_and_never_as_started(qapp, tmp_path, mon
     w._toggle_recording(True, cfg)
     w._record(np.zeros((8, 8, 3), np.uint8), 1.0)
     assert len(failed) == 1 and other == [] and w.recording is False
+
+
+@pytest.mark.parametrize("size", [(120, 160), (64, 64), (240, 120)])
+def test_frames_of_another_size_stay_in_the_video(tmp_path, size):
+    import cv2
+
+    from ui.worker import _VideoFile
+    path = tmp_path / "v.mp4"
+    video = _VideoFile(path, 30)
+    for i in range(20):                         # the resolution changes after 10 frames
+        h, w = (48, 64) if i < 10 else size
+        video.write(np.full((h, w, 3), 255, np.uint8), i / 30)
+    video.release()
+    cap = cv2.VideoCapture(str(path))
+    frames = []
+    while (got := cap.read())[0]:
+        frames.append(got[1])
+    cap.release()
+    assert len(frames) == video.written == 20
+    assert frames[-1].shape == (48, 64, 3) and frames[-1][24, 32].min() > 200
+
+
+def test_rec_indicator_goes_off_without_another_frame(qapp, tmp_path):
+    from ui.main_window import MainWindow
+    cfg = AppConfig()
+    worker, _ = _worker(cfg)
+    win = MainWindow(cfg, tmp_path / "cfg.json", worker)
+    win.top.recording = True
+    worker.recording_stopped.emit("")           # camera gone: no frame packet follows
+    assert win.top.recording is False
+    win.b_rec.setChecked(True)
+    win.top.recording = True
+    worker.finished.emit()                      # worker crashed
+    assert win.top.recording is False and win.b_rec.isChecked() is False
+    win.close()

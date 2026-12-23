@@ -137,6 +137,7 @@ class MainWindow(QMainWindow):
         worker.command.connect(self.on_command)
         worker.error.connect(self.on_error)
         worker.logging_stopped.connect(self.on_logging_stopped)
+        worker.finished.connect(self.on_worker_finished)
         worker.recording_started.connect(self.on_recording_started)
         worker.recording_stopped.connect(self.on_recording_stopped)
         worker.recording_failed.connect(self.on_recording_failed)
@@ -269,11 +270,18 @@ class MainWindow(QMainWindow):
         self.b_log.blockSignals(False)
         self._push_cfg()
 
-    def on_recording_failed(self, msg: str) -> None:
-        # untoggle the REC button without asking the worker to stop again
+    def _untoggle_rec(self) -> None:
+        """Untoggle the REC button without asking the worker to stop again."""
+        self.top.recording = False
         self.b_rec.blockSignals(True)
         self.b_rec.setChecked(False)
         self.b_rec.blockSignals(False)
+
+    def on_worker_finished(self) -> None:
+        self._untoggle_rec()                # e.g. after a crash: nothing is recorded any more
+
+    def on_recording_failed(self, msg: str) -> None:
+        self._untoggle_rec()
         self.on_error(msg)
 
     # ------------------------------------------------------------------
@@ -288,6 +296,7 @@ class MainWindow(QMainWindow):
         self.timeline.add_system("VIDEO RECORDING STARTED (explicit user action)", RED)
 
     def on_recording_stopped(self, path: str) -> None:
+        self.top.recording = False          # do not wait for the next frame, the camera may be gone
         self.timeline.add_system(f"RECORDING STOPPED{' -> ' + path if path else ' (NO FRAMES RECORDED)'}", YELLOW)
 
     def set_logging(self, on: bool) -> None:

@@ -47,6 +47,7 @@ class _VideoFile:
         self.path, self.fps = path, fps
         self.written = 0
         self._writer = None         # opened with the size of the first frame
+        self._size = (0, 0)
         self._start = self._last = 0.0
 
     def write(self, frame, t: float | None = None) -> bool:
@@ -55,10 +56,12 @@ class _VideoFile:
         t = time.monotonic() if t is None else t
         if self._writer is None:
             h, w = frame.shape[:2]
+            self._size = (w, h)
             self._writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"mp4v"), self.fps, (w, h))
             self._start = self._last = t
         if not self._writer.isOpened():
             return False
+        frame = self._fit(frame)
         if t - self._last > self.MAX_GAP_S:
             self._start += t - self._last - 1 / self.fps
         self._last = t
@@ -67,6 +70,21 @@ class _VideoFile:
             self._writer.write(frame)
             self.written += 1
         return True
+
+    def _fit(self, frame):
+        """Scale a frame of another size (resolution or camera changed) into the video, with black
+        borders. The writer would silently drop it otherwise."""
+        import cv2
+        import numpy as np
+        (W, H), (h, w) = self._size, frame.shape[:2]
+        if (w, h) == (W, H):
+            return frame
+        k = min(W / w, H / h)
+        nw, nh = max(round(w * k), 1), max(round(h * k), 1)
+        out = np.zeros((H, W, 3), np.uint8)
+        x, y = (W - nw) // 2, (H - nh) // 2
+        out[y:y + nh, x:x + nw] = cv2.resize(frame, (nw, nh))
+        return out
 
     def release(self) -> None:
         if self._writer is not None:
