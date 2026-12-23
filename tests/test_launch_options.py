@@ -61,3 +61,25 @@ def test_without_options_everything_is_saved(start):
     window.cfg.camera_source = "clip.mp4"
     window.close()
     assert load_config(path)[0].camera_source == "clip.mp4"
+
+
+def test_saving_the_settings_dialog_keeps_launch_options_out(start, monkeypatch):
+    from ui.settings_window import SettingsDialog
+
+    def press_save(dialog):
+        dialog.mirror.setChecked(not dialog.mirror.isChecked())
+        return 1
+
+    monkeypatch.setattr(SettingsDialog, "exec", press_save)
+    window, path = start("--camera", "20", "--source", " clip.mp4 ", "--mode", "eco", "--lang", "de")
+    window.open_settings()
+    saved, _ = load_config(path)
+    assert saved.mirror != AppConfig().mirror
+    assert (saved.camera_index, saved.camera_source, saved.performance_mode, saved.language) == (2, "", "ultra", "en")
+    window.close()
+
+
+@pytest.mark.parametrize("index", ["-1", "21"])
+def test_camera_index_outside_the_supported_range_is_refused(index):
+    with pytest.raises(SystemExit):
+        parse_args(["--camera", index])

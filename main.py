@@ -19,7 +19,7 @@ sys.path.insert(0, str(PROJECT))
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description="Butt3rFLYX - AI motion tracking dashboard")
     ap.add_argument("--no-intro", action="store_true", help="skip the intro animation")
-    ap.add_argument("--camera", type=int, help="camera index")
+    ap.add_argument("--camera", type=int, choices=range(21), metavar="N", help="camera index (0-20)")
     ap.add_argument("--source", help="video file instead of a webcam")
     ap.add_argument("--mode", choices=["eco", "balanced", "ultra"], help="performance mode")
     ap.add_argument("--lang", choices=["en", "de"], help="interface language")
@@ -34,7 +34,7 @@ def parse_args(argv=None):
 def apply_overrides(cfg, args) -> dict[str, tuple]:
     """Apply the launch options to cfg. They are valid for this run only; the returned
     {field: (saved value, value for this run)} lets the window keep them out of config.json."""
-    options = {"camera_index": args.camera, "camera_source": args.source or None,
+    options = {"camera_index": args.camera, "camera_source": (args.source or "").strip() or None,
                "performance_mode": args.mode, "language": args.lang}
     overrides = {}
     for name, value in options.items():

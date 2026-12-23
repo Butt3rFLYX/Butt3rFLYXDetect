@@ -45,7 +45,8 @@ Useful launch options:
 | `--reset-config` | start with default settings |
 | `--legacy` | start the original OpenCV program |
 
-`--camera`, `--source`, `--mode` and `--lang` apply to that run only. To change them permanently, use the settings (`S`).
+`--camera`, `--source`, `--mode` and `--lang` apply to that run only. To change one of these values
+permanently, start without the option and use the settings (`S`).
 
 ## Requirements
 
