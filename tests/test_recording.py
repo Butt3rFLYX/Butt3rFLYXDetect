@@ -80,3 +80,29 @@ def test_main_window_untoggles_rec_button_on_failure(qapp, tmp_path):
     assert win.b_rec.isChecked() is False
     assert requests == [True]                   # no second stop request from the untoggle
     win.close()
+
+
+@pytest.mark.parametrize("real_fps", [8, 30, 60])
+def test_video_plays_at_real_speed(tmp_path, real_fps):
+    import cv2
+
+    from ui.worker import _VideoFile
+    path = tmp_path / "v.mp4"
+    video = _VideoFile(path, 30)
+    for i in range(2 * real_fps + 1):           # two seconds
+        assert video.write(np.zeros((64, 64, 3), np.uint8), 100.0 + i / real_fps)
+    video.release()
+    cap = cv2.VideoCapture(str(path))
+    seconds = cap.get(cv2.CAP_PROP_FRAME_COUNT) / cap.get(cv2.CAP_PROP_FPS)
+    cap.release()
+    assert seconds == pytest.approx(2.0, abs=0.1)
+
+
+def test_long_interruption_is_cut_out(tmp_path):
+    from ui.worker import _VideoFile
+    video = _VideoFile(tmp_path / "v.mp4", 30)
+    frame = np.zeros((64, 64, 3), np.uint8)
+    for t in (0.0, 0.1, 60.1, 60.2):            # camera gone for a minute
+        video.write(frame, t)
+    video.release()
+    assert video.written == 8                   # 0.1 s + one frame + 0.1 s, not 1800 still frames

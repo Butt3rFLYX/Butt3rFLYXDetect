@@ -38,6 +38,41 @@ class FramePacket:
     log_count: int = 0
 
 
+class _VideoFile:
+    """MP4 file with a fixed frame rate that plays back at real speed: frames are repeated when
+    the analysis is slower than the file's frame rate and skipped when it is faster."""
+    MAX_GAP_S = 1.0         # longer interruptions (camera lost, models reloading) are cut out
+
+    def __init__(self, path, fps: int) -> None:
+        self.path, self.fps = path, fps
+        self.written = 0
+        self._writer = None         # opened with the size of the first frame
+        self._start = self._last = 0.0
+
+    def write(self, frame, t: float | None = None) -> bool:
+        """Add the frame shown at time t (seconds); False if the file could not be opened."""
+        import cv2
+        t = time.monotonic() if t is None else t
+        if self._writer is None:
+            h, w = frame.shape[:2]
+            self._writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"mp4v"), self.fps, (w, h))
+            self._start = self._last = t
+        if not self._writer.isOpened():
+            return False
+        if t - self._last > self.MAX_GAP_S:
+            self._start += t - self._last - 1 / self.fps
+        self._last = t
+        due = round((t - self._start) * self.fps) + 1
+        while self.written < due:
+            self._writer.write(frame)
+            self.written += 1
+        return True
+
+    def release(self) -> None:
+        if self._writer is not None:
+            self._writer.release()
+
+
 class VisionWorker(QThread):
     frame_ready = Signal(object)          # FramePacket
     events_ready = Signal(list)           # [EventRecord]
@@ -146,7 +181,7 @@ class VisionWorker(QThread):
                     if cmd:
                         self.command.emit(cmd)
                 img = renderer.render(frame, fa, now - t_start, self.paused, progress)
-                if self.recording and self._writer is not None and not self._writer.write(qimage_to_bgr(img)):
+                if self.recording and self._writer is not None and not self._writer.write(qimage_to_bgr(img), now):
                     self._recording_failed(f"Recording failed: could not open a video writer for {self.rec_path}")
                 self.status = dict(pipe.status)
                 packet = FramePacket(
@@ -215,7 +250,6 @@ class VisionWorker(QThread):
         self.recording_failed.emit(msg)
 
     def _toggle_recording(self, on: bool, cfg: AppConfig) -> None:
-        import cv2
         if on and not self.recording:
             d = cfg.resolve(cfg.recording_dir)
             try:
@@ -226,32 +260,12 @@ class VisionWorker(QThread):
                 self.recording_failed.emit(f"Recording could not be started: {e}")
                 return
             self.rec_path = d / f"butt3rflyx_{datetime.now():%Y%m%d_%H%M%S}.mp4"
-            self._pending_writer = True
             self.recording = True
             self._writer = None
-            self._rec_fps = max(cfg.target_fps, 10)
         elif not on and self.recording:
             self.recording = False
             if self._writer is not None:
                 self._writer.release()
             self._writer = None
         if self.recording and self._writer is None:
-            # writer is created lazily with the size of the first rendered frame
-            class _Lazy:
-                def __init__(s, path, fps):
-                    s.path, s.fps, s.w = path, fps, None
-
-                def write(s, frame) -> bool:
-                    """Write one frame; False if the video file could not be opened."""
-                    if s.w is None:
-                        h, w = frame.shape[:2]
-                        s.w = cv2.VideoWriter(str(s.path), cv2.VideoWriter_fourcc(*"mp4v"), s.fps, (w, h))
-                    if not s.w.isOpened():
-                        return False
-                    s.w.write(frame)
-                    return True
-
-                def release(s):
-                    if s.w is not None:
-                        s.w.release()
-            self._writer = _Lazy(self.rec_path, self._rec_fps)
+            self._writer = _VideoFile(self.rec_path, max(cfg.target_fps, 10))
