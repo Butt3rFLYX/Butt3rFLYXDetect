@@ -45,6 +45,9 @@ Useful launch options:
 | `--reset-config` | start with default settings |
 | `--legacy` | start the original OpenCV program |
 
+`--camera`, `--source`, `--mode` and `--lang` apply to that run only. To change one of these values
+permanently, start without the option and use the settings (`S`).
+
 ## Requirements
 
 - **Python 3.10 – 3.13** (developed and tested with **Python 3.13.12**, macOS 27, Apple Silicon)

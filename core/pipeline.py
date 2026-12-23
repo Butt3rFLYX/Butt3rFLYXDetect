@@ -187,6 +187,8 @@ class VisionPipeline:
         t0 = time.perf_counter()
         try:
             dets = self.pose.detect(frame)
+            if self.status["pose"].startswith("error"):
+                self.status["pose"] = "online"      # recovered from a failed frame
         except Exception as e:  # noqa: BLE001 - keep running, report in status
             self.status["pose"] = f"error: {e}"
             dets = []

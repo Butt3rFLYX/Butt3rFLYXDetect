@@ -19,7 +19,7 @@ sys.path.insert(0, str(PROJECT))
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description="Butt3rFLYX - AI motion tracking dashboard")
     ap.add_argument("--no-intro", action="store_true", help="skip the intro animation")
-    ap.add_argument("--camera", type=int, help="camera index")
+    ap.add_argument("--camera", type=int, choices=range(21), metavar="N", help="camera index (0-20)")
     ap.add_argument("--source", help="video file instead of a webcam")
     ap.add_argument("--mode", choices=["eco", "balanced", "ultra"], help="performance mode")
     ap.add_argument("--lang", choices=["en", "de"], help="interface language")
@@ -29,6 +29,19 @@ def parse_args(argv=None):
     ap.add_argument("--quit-after", type=float, default=0, help=argparse.SUPPRESS)   # automated smoke tests
     ap.add_argument("--smoke-shot", default="", help=argparse.SUPPRESS)
     return ap.parse_known_args(argv)
+
+
+def apply_overrides(cfg, args) -> dict[str, tuple]:
+    """Apply the launch options to cfg. They are valid for this run only; the returned
+    {field: (saved value, value for this run)} lets the window keep them out of config.json."""
+    options = {"camera_index": args.camera, "camera_source": (args.source or "").strip() or None,
+               "performance_mode": args.mode, "language": args.lang}
+    overrides = {}
+    for name, value in options.items():
+        if value is not None:
+            overrides[name] = (getattr(cfg, name), value)
+            setattr(cfg, name, value)
+    return overrides
 
 
 def main(argv=None) -> int:
@@ -60,19 +73,12 @@ def main(argv=None) -> int:
 
     cfg_path = Path(args.config)
     cfg, warnings = (AppConfig(), []) if args.reset_config else load_config(cfg_path)
-    if args.camera is not None:
-        cfg.camera_index = args.camera
-    if args.source:
-        cfg.camera_source = args.source
-    if args.mode:
-        cfg.performance_mode = args.mode
-    if args.lang:
-        cfg.language = args.lang
     if not cfg_path.exists():
         try:
             save_config(cfg, cfg_path)
         except OSError:
             pass
+    overrides = apply_overrides(cfg, args)
 
     if sys.platform == "darwin" and not cfg.camera_source:
         # macOS shows the camera permission dialog only when the camera is first opened on the
@@ -82,7 +88,7 @@ def main(argv=None) -> int:
         probe.release()
 
     worker = VisionWorker(cfg)
-    window = MainWindow(cfg, cfg_path, worker)
+    window = MainWindow(cfg, cfg_path, worker, overrides)
     for w in warnings:
         window.timeline.add_system("CONFIG: " + w)
 
