@@ -114,3 +114,23 @@ def test_worker_reports_unopenable_log_database(qapp, tmp_path):
     w._set_logging(cfg)                        # sqlite3.DatabaseError used to escape here
     assert w.logger is None
     assert len(msgs) == 1 and "could not be started" in msgs[0]
+
+
+def test_window_shows_logging_off_after_it_stopped(qapp, tmp_path):
+    from core.config import load_config
+    from ui.main_window import MainWindow
+    _corrupt_db(tmp_path)
+    cfg = AppConfig(logging_enabled=True, log_formats=["sqlite"], log_dir=str(tmp_path))
+    w, msgs = _worker(cfg)
+    path = tmp_path / "config.json"
+    win = MainWindow(cfg, path, w)
+    assert win.top.logging and win.b_log.isChecked()
+    w._set_logging(cfg)
+    assert len(msgs) == 1
+    assert not win.top.logging and not win.b_log.isChecked()
+    assert load_config(path)[0].logging_enabled         # the saved setting is untouched
+    win.b_log.setChecked(True)                          # one click tries again
+    assert win.top.logging and w._pending_cfg.logging_enabled
+    win.b_log.setChecked(False)                         # switched off by the user -> saved
+    assert not load_config(path)[0].logging_enabled
+    win.close()

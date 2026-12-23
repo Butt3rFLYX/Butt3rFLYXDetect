@@ -136,6 +136,7 @@ class MainWindow(QMainWindow):
         worker.camera_state.connect(self.on_camera)
         worker.command.connect(self.on_command)
         worker.error.connect(self.on_error)
+        worker.logging_stopped.connect(self.on_logging_stopped)
         worker.recording_started.connect(self.on_recording_started)
         worker.recording_stopped.connect(self.on_recording_stopped)
         worker.recording_failed.connect(self.on_recording_failed)
@@ -256,6 +257,17 @@ class MainWindow(QMainWindow):
     def on_error(self, msg: str) -> None:
         self.timeline.add_system(msg.splitlines()[0][:160], RED)
         print(msg)
+
+    def on_logging_stopped(self) -> None:
+        """Show logging as off. The saved setting stays on, so the next start tries again."""
+        if not self.cfg.logging_enabled:
+            return
+        self.cfg.logging_enabled = False
+        self.overrides["logging_enabled"] = (True, False)
+        self.b_log.blockSignals(True)
+        self.b_log.setChecked(False)
+        self.b_log.blockSignals(False)
+        self._push_cfg()
 
     def on_recording_failed(self, msg: str) -> None:
         # untoggle the REC button without asking the worker to stop again

@@ -81,6 +81,7 @@ class VisionWorker(QThread):
     camera_state = Signal(bool, str)
     command = Signal(str)                 # gesture-control commands
     error = Signal(str)
+    logging_stopped = Signal()            # logging could not start / stopped on its own
     recording_started = Signal(str)       # path, once the first frame is in the file
     recording_stopped = Signal(str)       # path, or "" if no frame was recorded
     recording_failed = Signal(str)        # recording could not start / stopped on its own
@@ -215,6 +216,7 @@ class VisionWorker(QThread):
             self.logger.close()
             self.logger = None
             self.error.emit(f"Logging stopped: {e}")
+            self.logging_stopped.emit()
 
     def _set_logging(self, cfg: AppConfig) -> None:
         if self.logger is not None:
@@ -225,6 +227,7 @@ class VisionWorker(QThread):
                 self.logger = EventLogger(cfg.resolve(cfg.log_dir), cfg.log_formats)
             except OSError as e:
                 self.error.emit(f"Logging could not be started: {e}")
+                self.logging_stopped.emit()
 
     def _apply_config(self, old: AppConfig, new: AppConfig, cam, pipe, renderer, gestures):
         renderer.cfg = new
