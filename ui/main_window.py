@@ -205,6 +205,7 @@ class MainWindow(QMainWindow):
         self.top.recording = pk.recording
         self.top.camera_ok = True
         self.top.device = pk.status.get("device", "-")
+        self.top.ready = pk.status.get("pose", "").startswith("online")
         self.persons.update_views(pk.persons, self.cfg.language)
         self.modules.set_data(pk.status, pk.timings, pk.log_count)
 
