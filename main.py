@@ -31,6 +31,19 @@ def parse_args(argv=None):
     return ap.parse_known_args(argv)
 
 
+def apply_overrides(cfg, args) -> dict[str, tuple]:
+    """Apply the launch options to cfg. They are valid for this run only; the returned
+    {field: (saved value, value for this run)} lets the window keep them out of config.json."""
+    options = {"camera_index": args.camera, "camera_source": args.source or None,
+               "performance_mode": args.mode, "language": args.lang}
+    overrides = {}
+    for name, value in options.items():
+        if value is not None:
+            overrides[name] = (getattr(cfg, name), value)
+            setattr(cfg, name, value)
+    return overrides
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     if "--legacy" in argv:             # original OpenCV app, all other arguments go to it unchanged
@@ -60,19 +73,12 @@ def main(argv=None) -> int:
 
     cfg_path = Path(args.config)
     cfg, warnings = (AppConfig(), []) if args.reset_config else load_config(cfg_path)
-    if args.camera is not None:
-        cfg.camera_index = args.camera
-    if args.source:
-        cfg.camera_source = args.source
-    if args.mode:
-        cfg.performance_mode = args.mode
-    if args.lang:
-        cfg.language = args.lang
     if not cfg_path.exists():
         try:
             save_config(cfg, cfg_path)
         except OSError:
             pass
+    overrides = apply_overrides(cfg, args)
 
     if sys.platform == "darwin" and not cfg.camera_source:
         # macOS shows the camera permission dialog only when the camera is first opened on the
@@ -82,7 +88,7 @@ def main(argv=None) -> int:
         probe.release()
 
     worker = VisionWorker(cfg)
-    window = MainWindow(cfg, cfg_path, worker)
+    window = MainWindow(cfg, cfg_path, worker, overrides)
     for w in warnings:
         window.timeline.add_system("CONFIG: " + w)
 

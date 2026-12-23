@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -160,6 +160,16 @@ def load_config(path: Path | str = DEFAULT_CONFIG_PATH) -> tuple[AppConfig, list
             warnings.append(f"Wrong type for '{f.name}' in config, using default.")
     warnings += cfg.validate()
     return cfg, warnings
+
+
+def without_overrides(cfg: AppConfig, overrides: dict[str, tuple]) -> AppConfig:
+    """Copy of cfg for saving, with values that only apply to this run undone.
+
+    overrides: field name -> (saved value, value for this run). A field that was changed in the
+    app keeps its new value; its entry is removed, so changing it back later is saved as well."""
+    for name in [n for n, (_, used) in overrides.items() if getattr(cfg, n) != used]:
+        del overrides[name]
+    return replace(cfg, **{name: saved for name, (saved, _) in overrides.items()})
 
 
 def save_config(cfg: AppConfig, path: Path | str = DEFAULT_CONFIG_PATH) -> None:

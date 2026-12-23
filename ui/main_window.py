@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap, 
 from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton, QSplitter,
                                QVBoxLayout, QWidget)
 
-from core.config import AppConfig, save_config
+from core.config import AppConfig, save_config, without_overrides
 from logging_system.export_manager import export_events
 
 from .cyber_intro import butterfly_curve
@@ -45,10 +45,12 @@ def make_icon(size: int = 256) -> QIcon:
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, cfg: AppConfig, config_path: Path, worker: VisionWorker) -> None:
+    def __init__(self, cfg: AppConfig, config_path: Path, worker: VisionWorker,
+                 overrides: dict[str, tuple] | None = None) -> None:
         super().__init__()
         self.cfg = cfg
         self.config_path = config_path
+        self.overrides = overrides or {}     # launch options, valid for this run only
         self.worker = worker
         self.history: list = []
         self.setWindowTitle("BUTT3RFLYX // ADVANCED AI MOTION TRACKING SYSTEM")
@@ -175,9 +177,12 @@ class MainWindow(QMainWindow):
         self.worker.update_config(self.cfg)
         self._apply_ui_cfg()
         try:
-            save_config(self.cfg, self.config_path)
+            self._save_cfg()
         except OSError as e:
             self.timeline.add_system(f"CONFIG NOT SAVED: {e}", RED)
+
+    def _save_cfg(self) -> None:
+        save_config(without_overrides(self.cfg, self.overrides), self.config_path)
 
     def _apply_ui_cfg(self) -> None:
         lang = self.cfg.language
@@ -298,7 +303,7 @@ class MainWindow(QMainWindow):
         self.worker.stop()
         self.worker.wait(4000)
         try:
-            save_config(self.cfg, self.config_path)
+            self._save_cfg()
         except OSError:
             pass
         super().closeEvent(e)
