@@ -136,6 +136,10 @@ class MainWindow(QMainWindow):
         worker.camera_state.connect(self.on_camera)
         worker.command.connect(self.on_command)
         worker.error.connect(self.on_error)
+        worker.logging_stopped.connect(self.on_logging_stopped)
+        worker.finished.connect(self.on_worker_finished)
+        worker.recording_started.connect(self.on_recording_started)
+        worker.recording_stopped.connect(self.on_recording_stopped)
         worker.recording_failed.connect(self.on_recording_failed)
         self._apply_ui_cfg()
 
@@ -255,11 +259,29 @@ class MainWindow(QMainWindow):
         self.timeline.add_system(msg.splitlines()[0][:160], RED)
         print(msg)
 
-    def on_recording_failed(self, msg: str) -> None:
-        # untoggle the REC button without asking the worker to stop again
+    def on_logging_stopped(self) -> None:
+        """Show logging as off. The saved setting stays on, so the next start tries again."""
+        if not self.cfg.logging_enabled:
+            return
+        self.cfg.logging_enabled = False
+        self.overrides["logging_enabled"] = (True, False)
+        self.b_log.blockSignals(True)
+        self.b_log.setChecked(False)
+        self.b_log.blockSignals(False)
+        self._push_cfg()
+
+    def _untoggle_rec(self) -> None:
+        """Untoggle the REC button without asking the worker to stop again."""
+        self.top.recording = False
         self.b_rec.blockSignals(True)
         self.b_rec.setChecked(False)
         self.b_rec.blockSignals(False)
+
+    def on_worker_finished(self) -> None:
+        self._untoggle_rec()                # e.g. after a crash: nothing is recorded any more
+
+    def on_recording_failed(self, msg: str) -> None:
+        self._untoggle_rec()
         self.on_error(msg)
 
     # ------------------------------------------------------------------
@@ -268,12 +290,14 @@ class MainWindow(QMainWindow):
         self.b_pause.setText(("▶  RESUME" if on else "❚❚  " + tr("pause", self.cfg.language)))
 
     def set_recording(self, on: bool) -> None:
-        self.worker.set_recording(on)
-        if on:
-            self.timeline.add_system("VIDEO RECORDING STARTED (explicit user action)", RED)
-        else:
-            path = getattr(self.worker, "rec_path", None)
-            self.timeline.add_system(f"RECORDING STOPPED{(' -> ' + str(path)) if path else ''}", YELLOW)
+        self.worker.set_recording(on)        # the timeline entry follows when the worker confirms it
+
+    def on_recording_started(self, _path: str) -> None:
+        self.timeline.add_system("VIDEO RECORDING STARTED (explicit user action)", RED)
+
+    def on_recording_stopped(self, path: str) -> None:
+        self.top.recording = False          # do not wait for the next frame, the camera may be gone
+        self.timeline.add_system(f"RECORDING STOPPED{' -> ' + path if path else ' (NO FRAMES RECORDED)'}", YELLOW)
 
     def set_logging(self, on: bool) -> None:
         if self.cfg.logging_enabled != on:
@@ -299,9 +323,12 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "EXPORT FAILED", str(e))
 
     def open_settings(self) -> None:
+        logging_before = self.cfg.logging_enabled
         dlg = SettingsDialog(self.cfg, self)
         if dlg.exec():
             self.cfg = dlg.result_config()
+            if self.cfg.logging_enabled != logging_before:      # an explicit choice is always saved,
+                self.overrides.pop("logging_enabled", None)     # even if logging failed meanwhile
             self.b_log.blockSignals(True)
             self.b_log.setChecked(self.cfg.logging_enabled)
             self.b_log.blockSignals(False)

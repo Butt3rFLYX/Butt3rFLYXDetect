@@ -38,6 +38,59 @@ class FramePacket:
     log_count: int = 0
 
 
+class _VideoFile:
+    """MP4 file with a fixed frame rate that plays back at real speed: frames are repeated when
+    the analysis is slower than the file's frame rate and skipped when it is faster."""
+    MAX_GAP_S = 1.0         # longer interruptions (camera lost, models reloading) are cut out
+
+    def __init__(self, path, fps: int) -> None:
+        self.path, self.fps = path, fps
+        self.written = 0
+        self._writer = None         # opened with the size of the first frame
+        self._size = (0, 0)
+        self._start = self._last = 0.0
+
+    def write(self, frame, t: float | None = None) -> bool:
+        """Add the frame shown at time t (seconds); False if the file could not be opened."""
+        import cv2
+        t = time.monotonic() if t is None else t
+        if self._writer is None:
+            h, w = frame.shape[:2]
+            self._size = (w, h)
+            self._writer = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"mp4v"), self.fps, (w, h))
+            self._start = self._last = t
+        if not self._writer.isOpened():
+            return False
+        frame = self._fit(frame)
+        if t - self._last > self.MAX_GAP_S:
+            self._start += t - self._last - 1 / self.fps
+        self._last = t
+        due = round((t - self._start) * self.fps) + 1
+        while self.written < due:
+            self._writer.write(frame)
+            self.written += 1
+        return True
+
+    def _fit(self, frame):
+        """Scale a frame of another size (resolution or camera changed) into the video, with black
+        borders. The writer would silently drop it otherwise."""
+        import cv2
+        import numpy as np
+        (W, H), (h, w) = self._size, frame.shape[:2]
+        if (w, h) == (W, H):
+            return frame
+        k = min(W / w, H / h)
+        nw, nh = max(round(w * k), 1), max(round(h * k), 1)
+        out = np.zeros((H, W, 3), np.uint8)
+        x, y = (W - nw) // 2, (H - nh) // 2
+        out[y:y + nh, x:x + nw] = cv2.resize(frame, (nw, nh))
+        return out
+
+    def release(self) -> None:
+        if self._writer is not None:
+            self._writer.release()
+
+
 class VisionWorker(QThread):
     frame_ready = Signal(object)          # FramePacket
     events_ready = Signal(list)           # [EventRecord]
@@ -46,6 +99,9 @@ class VisionWorker(QThread):
     camera_state = Signal(bool, str)
     command = Signal(str)                 # gesture-control commands
     error = Signal(str)
+    logging_stopped = Signal()            # logging could not start / stopped on its own
+    recording_started = Signal(str)       # path, once the first frame is in the file
+    recording_stopped = Signal(str)       # path, or "" if no frame was recorded
     recording_failed = Signal(str)        # recording could not start / stopped on its own
 
     def __init__(self, cfg: AppConfig) -> None:
@@ -72,7 +128,8 @@ class VisionWorker(QThread):
         self.paused = paused
 
     def set_recording(self, on: bool) -> None:
-        self._rec_request = on
+        with QMutexLocker(self._mutex):
+            self._rec_request = on
 
     def stop(self) -> None:
         self._running = False
@@ -107,12 +164,12 @@ class VisionWorker(QThread):
                 loop_t0 = time.perf_counter()
                 with QMutexLocker(self._mutex):
                     new_cfg, self._pending_cfg = self._pending_cfg, None
+                    rec_request, self._rec_request = self._rec_request, None
                 if new_cfg is not None:
                     cam = self._apply_config(cfg, new_cfg, cam, pipe, renderer, gestures)
                     cfg = self.cfg = new_cfg
-                if self._rec_request is not None:
-                    self._toggle_recording(self._rec_request, cfg)
-                    self._rec_request = None
+                if rec_request is not None:
+                    self._toggle_recording(rec_request, cfg)
 
                 frame = cam.read()
                 ok = frame is not None
@@ -146,8 +203,8 @@ class VisionWorker(QThread):
                     if cmd:
                         self.command.emit(cmd)
                 img = renderer.render(frame, fa, now - t_start, self.paused, progress)
-                if self.recording and self._writer is not None and not self._writer.write(qimage_to_bgr(img)):
-                    self._recording_failed(f"Recording failed: could not open a video writer for {self.rec_path}")
+                if self.recording:
+                    self._record(qimage_to_bgr(img), now)
                 self.status = dict(pipe.status)
                 packet = FramePacket(
                     image=img, fps=fps.tick(),
@@ -177,6 +234,7 @@ class VisionWorker(QThread):
             self.logger.close()
             self.logger = None
             self.error.emit(f"Logging stopped: {e}")
+            self.logging_stopped.emit()
 
     def _set_logging(self, cfg: AppConfig) -> None:
         if self.logger is not None:
@@ -187,6 +245,13 @@ class VisionWorker(QThread):
                 self.logger = EventLogger(cfg.resolve(cfg.log_dir), cfg.log_formats)
             except OSError as e:
                 self.error.emit(f"Logging could not be started: {e}")
+                self.logging_stopped.emit()
+
+    def _update_logging(self, old: AppConfig, new: AppConfig) -> None:
+        changed = (old.logging_enabled, old.log_formats, old.log_dir) != (new.logging_enabled, new.log_formats, new.log_dir)
+        # logger missing although wanted: it stopped after an error and was switched on again
+        if changed or (new.logging_enabled and self.logger is None):
+            self._set_logging(new)
 
     def _apply_config(self, old: AppConfig, new: AppConfig, cam, pipe, renderer, gestures):
         renderer.cfg = new
@@ -202,20 +267,33 @@ class VisionWorker(QThread):
             if pipe.pose is not None:
                 pipe.pose.reset_tracking()
         pipe.apply_config(new)
-        if (old.logging_enabled, old.log_formats, old.log_dir) != (new.logging_enabled, new.log_formats, new.log_dir):
-            self._set_logging(new)
+        self._update_logging(old, new)
         self.models_ready.emit(dict(pipe.status))
         return cam
+
+    def _record(self, frame, now: float) -> None:
+        first = self._writer.written == 0
+        if not self._writer.write(frame, now):
+            self._recording_failed(f"Recording failed: could not open a video writer for {self.rec_path}")
+        elif first:
+            self.recording_started.emit(str(self.rec_path))
+
+    def _close_video(self) -> int:
+        """Finish the video file; returns the number of recorded frames."""
+        video, self._writer, self.recording = self._writer, None, False
+        if video is None:
+            return 0
+        video.release()
+        return video.written
 
     def _recording_failed(self, msg: str) -> None:
         """Stop recording and tell the GUI, so the REC indicator never claims a recording
         that is not actually being written."""
-        self._toggle_recording(False, self.cfg)
+        self._close_video()
         self.rec_path = None
         self.recording_failed.emit(msg)
 
     def _toggle_recording(self, on: bool, cfg: AppConfig) -> None:
-        import cv2
         if on and not self.recording:
             d = cfg.resolve(cfg.recording_dir)
             try:
@@ -226,32 +304,7 @@ class VisionWorker(QThread):
                 self.recording_failed.emit(f"Recording could not be started: {e}")
                 return
             self.rec_path = d / f"butt3rflyx_{datetime.now():%Y%m%d_%H%M%S}.mp4"
-            self._pending_writer = True
+            self._writer = _VideoFile(self.rec_path, max(cfg.target_fps, 10))
             self.recording = True
-            self._writer = None
-            self._rec_fps = max(cfg.target_fps, 10)
         elif not on and self.recording:
-            self.recording = False
-            if self._writer is not None:
-                self._writer.release()
-            self._writer = None
-        if self.recording and self._writer is None:
-            # writer is created lazily with the size of the first rendered frame
-            class _Lazy:
-                def __init__(s, path, fps):
-                    s.path, s.fps, s.w = path, fps, None
-
-                def write(s, frame) -> bool:
-                    """Write one frame; False if the video file could not be opened."""
-                    if s.w is None:
-                        h, w = frame.shape[:2]
-                        s.w = cv2.VideoWriter(str(s.path), cv2.VideoWriter_fourcc(*"mp4v"), s.fps, (w, h))
-                    if not s.w.isOpened():
-                        return False
-                    s.w.write(frame)
-                    return True
-
-                def release(s):
-                    if s.w is not None:
-                        s.w.release()
-            self._writer = _Lazy(self.rec_path, self._rec_fps)
+            self.recording_stopped.emit(str(self.rec_path) if self._close_video() else "")

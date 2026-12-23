@@ -80,3 +80,108 @@ def test_main_window_untoggles_rec_button_on_failure(qapp, tmp_path):
     assert win.b_rec.isChecked() is False
     assert requests == [True]                   # no second stop request from the untoggle
     win.close()
+
+
+@pytest.mark.parametrize("real_fps", [8, 30, 60])
+def test_video_plays_at_real_speed(tmp_path, real_fps):
+    import cv2
+
+    from ui.worker import _VideoFile
+    path = tmp_path / "v.mp4"
+    video = _VideoFile(path, 30)
+    for i in range(2 * real_fps + 1):           # two seconds
+        assert video.write(np.zeros((64, 64, 3), np.uint8), 100.0 + i / real_fps)
+    video.release()
+    cap = cv2.VideoCapture(str(path))
+    seconds = cap.get(cv2.CAP_PROP_FRAME_COUNT) / cap.get(cv2.CAP_PROP_FPS)
+    cap.release()
+    assert seconds == pytest.approx(2.0, abs=0.1)
+
+
+def test_long_interruption_is_cut_out(tmp_path):
+    from ui.worker import _VideoFile
+    video = _VideoFile(tmp_path / "v.mp4", 30)
+    frame = np.zeros((64, 64, 3), np.uint8)
+    for t in (0.0, 0.1, 60.1, 60.2):            # camera gone for a minute
+        video.write(frame, t)
+    video.release()
+    assert video.written == 8                   # 0.1 s + one frame + 0.1 s, not 1800 still frames
+
+
+def test_start_and_stop_are_reported_when_they_really_happen(qapp, tmp_path):
+    from ui.main_window import MainWindow
+    cfg = AppConfig(recording_dir=str(tmp_path / "rec"))
+    worker, failed = _worker(cfg)
+    win = MainWindow(cfg, tmp_path / "cfg.json", worker)
+
+    def entries():
+        return [win.timeline.item(i).text() for i in range(win.timeline.count()) if "RECORDING" in win.timeline.item(i).text()]
+
+    win.b_rec.setChecked(True)
+    worker._toggle_recording(True, cfg)
+    assert entries() == []                      # nothing recorded yet
+    for t in (1.0, 1.1):
+        worker._record(np.zeros((64, 64, 3), np.uint8), t)
+    assert len(entries()) == 1 and "RECORDING STARTED" in entries()[0]
+    worker._toggle_recording(False, cfg)
+    assert len(entries()) == 2 and str(worker.rec_path) in entries()[0]
+    assert worker.rec_path.exists() and failed == []
+    win.close()
+
+
+def test_stop_without_frames_names_no_file(qapp, tmp_path):
+    cfg = AppConfig(recording_dir=str(tmp_path / "rec"))
+    w, failed = _worker(cfg)
+    stopped = []
+    w.recording_stopped.connect(stopped.append)
+    w._toggle_recording(True, cfg)
+    w._toggle_recording(False, cfg)
+    assert stopped == [""] and failed == [] and w.recording is False
+
+
+def test_failed_writer_is_reported_once_and_never_as_started(qapp, tmp_path, monkeypatch):
+    from ui.worker import _VideoFile
+    monkeypatch.setattr(_VideoFile, "write", lambda *_: False)
+    cfg = AppConfig(recording_dir=str(tmp_path / "rec"))
+    w, failed = _worker(cfg)
+    other = []
+    w.recording_started.connect(other.append)
+    w.recording_stopped.connect(other.append)
+    w._toggle_recording(True, cfg)
+    w._record(np.zeros((8, 8, 3), np.uint8), 1.0)
+    assert len(failed) == 1 and other == [] and w.recording is False
+
+
+@pytest.mark.parametrize("size", [(120, 160), (64, 64), (240, 120)])
+def test_frames_of_another_size_stay_in_the_video(tmp_path, size):
+    import cv2
+
+    from ui.worker import _VideoFile
+    path = tmp_path / "v.mp4"
+    video = _VideoFile(path, 30)
+    for i in range(20):                         # the resolution changes after 10 frames
+        h, w = (48, 64) if i < 10 else size
+        video.write(np.full((h, w, 3), 255, np.uint8), i / 30)
+    video.release()
+    cap = cv2.VideoCapture(str(path))
+    frames = []
+    while (got := cap.read())[0]:
+        frames.append(got[1])
+    cap.release()
+    assert len(frames) == video.written == 20
+    assert frames[-1].shape == (48, 64, 3) and frames[-1][24, 32].min() > 200
+
+
+def test_rec_indicator_goes_off_without_another_frame(qapp, tmp_path):
+    from ui.main_window import MainWindow
+    cfg = AppConfig()
+    worker, _ = _worker(cfg)
+    win = MainWindow(cfg, tmp_path / "cfg.json", worker)
+    win.top.recording = True
+    worker.recording_stopped.emit("")           # camera gone: no frame packet follows
+    assert win.top.recording is False
+    win.b_rec.setChecked(True)
+    win.top.recording = True
+    worker.finished.emit()                      # worker crashed
+    assert win.top.recording is False and win.b_rec.isChecked() is False
+    win.close()
