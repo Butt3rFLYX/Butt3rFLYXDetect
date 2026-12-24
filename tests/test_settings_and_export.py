@@ -34,3 +34,21 @@ def test_saving_without_edits_keeps_every_valid_value(window, values):
     cfg = replace(AppConfig(), **values)
     assert cfg.validate() == []
     assert asdict(SettingsDialog(cfg, window).result_config()) == asdict(cfg)
+
+
+def test_only_one_settings_dialog_at_a_time(window, monkeypatch):
+    """The open dialog still lets gesture commands through; they must not stack a second one."""
+    from ui.settings_window import SettingsDialog
+    opened = []
+
+    def show(dialog):
+        opened.append(dialog)
+        if len(opened) < 3:
+            window.on_command("open_settings")
+        return 0
+
+    monkeypatch.setattr(SettingsDialog, "exec", show)
+    window.open_settings()
+    assert len(opened) == 1
+    window.open_settings()                  # closed again -> can be opened again
+    assert len(opened) == 2

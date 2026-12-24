@@ -53,6 +53,7 @@ class MainWindow(QMainWindow):
         self.overrides = overrides or {}     # launch options, valid for this run only
         self.worker = worker
         self.history: list = []
+        self.settings_open = False
         self.setWindowTitle("BUTT3RFLYX // ADVANCED AI MOTION TRACKING SYSTEM")
         self.setWindowIcon(make_icon())
         self.resize(1500, 900)
@@ -323,9 +324,16 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "EXPORT FAILED", str(e))
 
     def open_settings(self) -> None:
+        if self.settings_open:              # a gesture can ask for it again while the dialog is open
+            return
         logging_before = self.cfg.logging_enabled
         dlg = SettingsDialog(self.cfg, self)
-        if dlg.exec():
+        self.settings_open = True
+        try:
+            accepted = dlg.exec()
+        finally:
+            self.settings_open = False
+        if accepted:
             self.cfg = dlg.result_config()
             if self.cfg.logging_enabled != logging_before:      # an explicit choice is always saved,
                 self.overrides.pop("logging_enabled", None)     # even if logging failed meanwhile
