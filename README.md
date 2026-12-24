@@ -1,11 +1,18 @@
-# 🦋 BUTT3RFLYX – Advanced AI Motion Tracking System
+# Butt3rFLYXDetect
 
-> **SEE EVERY MOTION. TRACK THE MOVEMENT. UNDERSTAND THE ACTION.**
+Butt3rFLYX is a desktop app that recognises body posture, movement and hand gestures from a webcam
+or a video file in real time. The video is analysed on your own computer.
 
-Butt3rFLYX is a desktop application for **local, transparent** motion analysis via webcam.
-It combines **YOLO11-Pose** (full-body skeleton + tracking), **MediaPipe Hand Landmarker**
-(21 points per hand) and **MediaPipe Face Landmarker** (478 points incl. iris) into a central
-action recognition engine – with a cyberpunk intro, live dashboard, event timeline and logging.
+It combines three ready-made models with a rule-based recognition engine:
+
+- **YOLO11-Pose** for the body skeleton and tracking
+- **MediaPipe Hand Landmarker** for 21 points per hand
+- **MediaPipe Face Landmarker** for 478 points per face, including the iris
+
+The results appear in a live dashboard with an event timeline. Logging and recording are optional.
+
+**Status:** in active development. The recognition rules were checked with synthetic data, sample photos and
+a test video, but not systematically with real webcam footage. See [Limitations](#detection-limitations).
 
 Evolved from `action_recognition_app.py` (still included and runnable, see [Legacy mode](#legacy-mode)).
 
@@ -181,8 +188,12 @@ Example (JSON Lines):
 
 ## Privacy
 
-- All processing happens **locally**; no images or data are sent anywhere (network only for the
-  one-time, optional model download).
+- All video processing happens **locally**. Camera images, landmarks and detected events are not sent anywhere.
+- The app itself uses the network only to download missing models, which can be disabled.
+- **Usage statistics of a library:** the Ultralytics library sends anonymous usage statistics to Google Analytics by
+  default while the detection is running. They contain a random ID, processor type, library versions, model name and
+  processing speed, but no images or detections. Switch them off once with `yolo settings sync=False`
+  (inside the virtual environment).
 - **No video recording without explicit action:** recording only via `R`/REC button, visible as a red
   `● REC` in the status bar; saved to `recordings/`.
 - The logger stores **no images**, only text events – and only when logging is enabled.
