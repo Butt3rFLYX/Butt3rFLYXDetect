@@ -392,6 +392,9 @@ def main():
     import cv2
     from ultralytics import YOLO
 
+    from core.usage_statistics import disable_usage_statistics
+    disable_usage_statistics()
+
     faces = None
     if not args.no_faces:
         if not os.path.isdir(args.known_faces):

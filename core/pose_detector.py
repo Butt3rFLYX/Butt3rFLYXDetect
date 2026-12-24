@@ -6,6 +6,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .usage_statistics import disable_usage_statistics
+
 
 class ModelLoadError(RuntimeError):
     pass
@@ -53,6 +55,7 @@ class PoseDetector:
             from ultralytics import YOLO
         except ImportError as e:
             raise ModelLoadError(f"ultralytics not installed: {e}") from e
+        disable_usage_statistics()
         src = str(self.model_path)
         if not self.model_path.exists():
             if not self.allow_download:
