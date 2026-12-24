@@ -22,8 +22,8 @@ Fixes are made on the `main` branch.
 * Recordings (`recordings/`) and logs (`logs/`) are saved **unencrypted** on your computer. Both are off until you start
   them. Delete them when you no longer need them.
 * Photos in `known_faces/` are only used if you switch on face recognition. It is off by default.
-* The Ultralytics library sends anonymous usage statistics by default. The README section *Privacy* explains what they
-  contain and how to switch them off.
+* The app switches off the usage statistics of the Ultralytics library. MediaPipe sends performance metrics to Google, but
+  no images. See the README section *Privacy*.
 * Missing models are downloaded from Ultralytics or Google. Only use model files (`.pt`) from sources you trust, because
   such files can contain program code.
 * Detections can be wrong. Do not use the app for monitoring people, for safety decisions or as an emergency system.

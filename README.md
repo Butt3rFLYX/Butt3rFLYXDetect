@@ -190,10 +190,12 @@ Example (JSON Lines):
 
 - All video processing happens **locally**. Camera images, landmarks and detected events are not sent anywhere.
 - The app itself uses the network only to download missing models, which can be disabled.
-- **Usage statistics of a library:** the Ultralytics library sends anonymous usage statistics to Google Analytics by
-  default while the detection is running. They contain a random ID, processor type, library versions, model name and
-  processing speed, but no images or detections. Switch them off once with `yolo settings sync=False`
-  (inside the virtual environment).
+- **Ultralytics (body detection):** the library would send anonymous usage statistics while the detection is running.
+  The app switches this off at every start. The library still does a short DNS lookup to see whether the computer is online.
+- **MediaPipe (hands and face):** according to
+  [Google's privacy notice](https://github.com/google-ai-edge/mediapipe#privacy-notice), the library sends metrics about
+  performance and usage to Google, but no images. The notice names no way to switch this off. If you do not want it, switch
+  off the hand and head modules in the settings and restart the app. MediaPipe is then not loaded.
 - **No video recording without explicit action:** recording only via `R`/REC button, visible as a red
   `● REC` in the status bar; saved to `recordings/`.
 - The logger stores **no images**, only text events – and only when logging is enabled.
@@ -252,6 +254,7 @@ Butt3rFLYX/
 ├── core/                      AI logic, no GUI dependency
 │   ├── camera_manager.py      camera/video + reconnect
 │   ├── pose_detector.py       YOLO11-Pose + ByteTrack, device selection
+│   ├── usage_statistics.py    switches off the usage statistics of the Ultralytics library
 │   ├── mediapipe_models.py    hand/face landmarkers on crops
 │   ├── person_tracker.py      stable IDs, re-identification after short loss
 │   ├── posture.py             single-frame posture analysis
