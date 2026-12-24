@@ -20,6 +20,8 @@ def _check(text: str, value: bool) -> QCheckBox:
 
 
 class SettingsDialog(QDialog):
+    # The ranges of the number fields match AppConfig.validate(). A smaller range would change a valid
+    # value from config.json as soon as anything else is saved.
     def __init__(self, cfg: AppConfig, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("BUTT3RFLYX // SETTINGS")
@@ -73,7 +75,7 @@ class SettingsDialog(QDialog):
         self.resolution.setCurrentText(c.resolution)
         f.addRow("Resolution", self.resolution)
         self.fps = QSpinBox()
-        self.fps.setRange(5, 120)
+        self.fps.setRange(1, 240)
         self.fps.setValue(c.target_fps)
         f.addRow("Target FPS", self.fps)
         self.mirror = _check("Mirror display (analysis always on the original image)", c.mirror)
@@ -106,21 +108,21 @@ class SettingsDialog(QDialog):
         self.perf.setCurrentText(c.performance_mode)
         f.addRow("Performance mode", self.perf)
         self.pose_conf = QDoubleSpinBox()
-        self.pose_conf.setRange(0.1, 0.9)
+        self.pose_conf.setRange(0.05, 0.95)
         self.pose_conf.setSingleStep(0.05)
         self.pose_conf.setValue(c.pose_confidence)
         f.addRow("Person confidence threshold", self.pose_conf)
         self.kp_conf = QDoubleSpinBox()
-        self.kp_conf.setRange(0.1, 0.9)
+        self.kp_conf.setRange(0.05, 0.95)
         self.kp_conf.setSingleStep(0.05)
         self.kp_conf.setValue(c.keypoint_confidence)
         f.addRow("Keypoint confidence threshold", self.kp_conf)
         self.sens = QSlider(Qt.Orientation.Horizontal)
         self.sens.setRange(0, 100)
-        self.sens.setValue(int(c.tracking_sensitivity * 100))
+        self.sens.setValue(round(c.tracking_sensitivity * 100))
         f.addRow("Tracking sensitivity (ID keeping)", self.sens)
         self.min_dur = QDoubleSpinBox()
-        self.min_dur.setRange(0.0, 5.0)
+        self.min_dur.setRange(0.0, 10.0)
         self.min_dur.setSingleStep(0.1)
         self.min_dur.setValue(c.min_event_duration)
         f.addRow("Min. event duration (s)", self.min_dur)
@@ -193,7 +195,7 @@ class SettingsDialog(QDialog):
         self.gesture = _check("Enable gesture control", c.gesture_control)
         f.addRow(self.gesture)
         self.hold = QDoubleSpinBox()
-        self.hold.setRange(0.3, 5.0)
+        self.hold.setRange(0.2, 5.0)
         self.hold.setSingleStep(0.1)
         self.hold.setValue(c.gesture_hold_seconds)
         f.addRow("Hold time (s)", self.hold)

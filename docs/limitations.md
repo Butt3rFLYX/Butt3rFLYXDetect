@@ -4,7 +4,7 @@
 
 | Prüfung | Umfang | Ergebnis |
 |---|---|---|
-| Unit-Tests mit synthetischen Daten | alle 131 Erkennungen, Tracking, Ereignisse, Logging, Konfiguration, Fehlerfälle | 162/162 bestanden |
+| Unit-Tests mit synthetischen Daten | alle 131 Erkennungen, Tracking, Ereignisse, Logging, Konfiguration, Fehlerfälle | 172/172 bestanden |
 | Echte Modelle auf Beispielfotos | `bus.jpg` (4 Personen), `zidane.jpg` (2 Personen, Zeigegeste) aus Ultralytics | Personen, Haltung, Kopfrichtung und Zeigegeste plausibel |
 | Komplette App mit Testvideo | künstliches Video (Foto, das seitlich durchs Bild gleitet), Intro → Dashboard → Logging | läuft stabil mit ca. 30 FPS; erkannte „Seitwärtsgehen ≈ 1 T/s“ korrekt |
 | **Live-Webcam** | — | **nicht durchgeführt.** Alle Schwellwerte sollten mit echter Kamera überprüft/kalibriert werden. |
