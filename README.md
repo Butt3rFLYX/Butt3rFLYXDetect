@@ -221,7 +221,7 @@ Details in [`docs/limitations.md`](docs/limitations.md). Key points:
 python -m pytest -q
 ```
 
-162 tests: geometry, all postures, movements and transitions (synthetic sequences), hand/finger gestures
+172 tests: geometry, all postures, movements and transitions (synthetic sequences), hand/finger gestures
 and hand movements, head/gaze, tracking IDs, event engine (debouncing, duration), logging/export in all
 formats, configuration (incl. corrupted file), gesture control, error handling (missing models/camera, failed recording),
 real models on sample photos, and rendering of intro, HUD and dashboard (offscreen).
@@ -255,7 +255,7 @@ Butt3rFLYX/
 │   ├── cyber_intro.py, main_window.py, dashboard.py, hud_renderer.py,
 │   ├── settings_window.py, worker.py, view_model.py, theme.py, i18n.py
 ├── logging_system/            event_logger.py, export_manager.py
-├── tests/                     162 automated tests
+├── tests/                     172 automated tests
 ├── tools/gen_features.py      generates docs/features.md
 ├── docs/                      features.md, architecture.md, limitations.md, README_original.md
 └── assets/                    logo/, sounds/ (intro sound is generated synthetically), animations/

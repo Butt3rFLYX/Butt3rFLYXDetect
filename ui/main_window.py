@@ -27,6 +27,9 @@ HELP = """KEYBOARD
   V      motion vectors    T  trajectories    M  mirror display
   F11    fullscreen    F1  this help    Q / ESC  quit"""
 
+# file ending -> entry in the export dialog
+EXPORT_TYPES = {"json": "JSON (*.json)", "csv": "CSV (*.csv)", "txt": "Text (*.txt)", "db": "SQLite (*.db)"}
+
 
 def make_icon(size: int = 256) -> QIcon:
     pm = QPixmap(size, size)
@@ -310,14 +313,20 @@ class MainWindow(QMainWindow):
         if not self.history:
             QMessageBox.information(self, "EXPORT", "No events recorded in this session yet.")
             return
-        fmt = self.cfg.export_format
-        ext = {"sqlite": "db"}.get(fmt, fmt)
+        ext = {"sqlite": "db"}.get(self.cfg.export_format, self.cfg.export_format)
         default = str(self.cfg.resolve(self.cfg.log_dir) / f"export_{datetime.now():%Y%m%d_%H%M%S}.{ext}")
-        path, _ = QFileDialog.getSaveFileName(self, "Export events", default,
-                                              "JSON (*.json);;CSV (*.csv);;Text (*.txt);;SQLite (*.db)")
-        if not path:
+        name, chosen = QFileDialog.getSaveFileName(self, "Export events", default,
+                                                   ";;".join(EXPORT_TYPES.values()), EXPORT_TYPES[ext])
+        if not name:
             return
+        path = Path(name)
         try:
+            if path.suffix.lower().lstrip(".") not in (*EXPORT_TYPES, "sqlite"):
+                # no known ending typed: add the one of the chosen file type
+                ext = next((e for e, text in EXPORT_TYPES.items() if text == chosen), ext)
+                path = path.with_name(f"{path.name}.{ext}")
+                if path.exists():           # the dialog only asked about the name without the ending
+                    raise ValueError(f"{path.name} already exists; choose another file name.")
             out = export_events(self.history, path)
             self.timeline.add_system(f"EXPORTED {len(self.history)} EVENTS -> {out}", GREEN)
         except (OSError, ValueError) as e:
