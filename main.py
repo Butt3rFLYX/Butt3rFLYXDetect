@@ -62,6 +62,7 @@ def main(argv=None) -> int:
     from core.config import AppConfig, load_config, save_config
     from ui.cyber_intro import CyberIntro
     from ui.main_window import MainWindow, make_icon
+    from ui.privacy_notice import ask_privacy_choice
     from ui.theme import stylesheet
     from ui.worker import VisionWorker
 
@@ -78,6 +79,13 @@ def main(argv=None) -> int:
             save_config(cfg, cfg_path)
         except OSError:
             pass
+    if not args.quit_after and not cfg.privacy_notice_answered:     # before the camera and the models start
+        if not ask_privacy_choice(cfg, args.lang):
+            return 0
+        try:
+            save_config(cfg, cfg_path)
+        except OSError as e:                # the app still works, it asks again at the next start
+            warnings.append(f"Privacy choice not saved: {e}")
     overrides = apply_overrides(cfg, args)
 
     if sys.platform == "darwin" and not cfg.camera_source:

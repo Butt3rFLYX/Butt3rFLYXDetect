@@ -35,6 +35,29 @@ STRINGS = {
     "exp_note": ("(EXP) = experimental detection", "(EXP) = experimentelle Erkennung"),
     "tracked_for": ("TRACKED", "VERFOLGT"),
     "gesture_ctrl": ("GESTURE CONTROL", "GESTENSTEUERUNG"),
+    # privacy notice before the first start
+    "privacy_title": ("Before you start: your privacy", "Bevor es losgeht: dein Datenschutz"),
+    "privacy_local": (
+        "<b>Your camera images stay on this computer.</b> The app does not upload images, recordings or "
+        "detected movements.",
+        "<b>Deine Kamerabilder bleiben auf diesem Computer.</b> Die App lädt keine Bilder, Aufnahmen oder "
+        "erkannten Bewegungen hoch."),
+    "privacy_mediapipe": (
+        "<b>Hands and face:</b> this part uses MediaPipe by Google. According to Google, MediaPipe sends data about "
+        "performance and usage to Google, but no images "
+        "(<a style='color:#00f0ff' href='{policy}'>Google privacy policy</a>). "
+        "If you choose <i>Body only</i>, MediaPipe is not loaded.",
+        "<b>Hände und Gesicht:</b> Dieser Teil nutzt MediaPipe von Google. Laut Google sendet MediaPipe Daten zu "
+        "Leistung und Nutzung an Google, aber keine Bilder "
+        "(<a style='color:#00f0ff' href='{policy}'>Datenschutzerklärung von Google</a>). "
+        "Wenn du <i>Nur Körper</i> wählst, wird MediaPipe nicht geladen."),
+    "privacy_people": ("<b>Other people:</b> please only film people who know about it and agree.",
+                       "<b>Andere Personen:</b> Bitte filme nur Menschen, die davon wissen und einverstanden sind."),
+    "privacy_later": ("You can change your choice later in the settings.",
+                      "Du kannst deine Wahl später in den Einstellungen ändern."),
+    "privacy_quit": ("Quit", "Beenden"),
+    "privacy_body": ("Body only", "Nur Körper"),
+    "privacy_all": ("Body, hands and face", "Körper, Hände und Gesicht"),
 }
 
 
