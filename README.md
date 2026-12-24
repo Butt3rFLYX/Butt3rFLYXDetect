@@ -36,7 +36,8 @@ pip install -r requirements.txt
 python main.py
 ```
 
-On first launch, macOS asks for **camera permission** for the Terminal or Python – please allow it.
+On first launch, the app shows a short privacy notice and asks whether it may use hand and face detection.
+Then macOS asks for **camera permission** for the Terminal or Python – please allow it.
 The models are already in `models/`. If a file is missing, it is downloaded automatically from the official
 source (Ultralytics or Google MediaPipe); this can be disabled with `"allow_model_download": false` in `config.json`.
 
@@ -194,8 +195,9 @@ Example (JSON Lines):
   The app switches this off at every start. The library still does a short DNS lookup to see whether the computer is online.
 - **MediaPipe (hands and face):** according to
   [Google's privacy notice](https://github.com/google-ai-edge/mediapipe#privacy-notice), the library sends metrics about
-  performance and usage to Google, but no images. The notice names no way to switch this off. If you do not want it, switch
-  off the hand and head modules in the settings and restart the app. MediaPipe is then not loaded.
+  performance and usage to Google, but no images. The notice names no way to switch this off. The app
+  therefore asks before the first start, before the camera is opened. With *Body only*, MediaPipe is not loaded. You can
+  change this later with the hand and head modules in the settings (restart the app after switching them off).
 - **No video recording without explicit action:** recording only via `R`/REC button, visible as a red
   `● REC` in the status bar; saved to `recordings/`.
 - The logger stores **no images**, only text events – and only when logging is enabled.
@@ -267,7 +269,7 @@ Butt3rFLYX/
 │   ├── gesture_control.py, face_identity.py, config.py, geometry.py
 ├── ui/                        PySide6 interface
 │   ├── cyber_intro.py, main_window.py, dashboard.py, hud_renderer.py,
-│   ├── settings_window.py, worker.py, view_model.py, theme.py, i18n.py
+│   ├── settings_window.py, privacy_notice.py, worker.py, view_model.py, theme.py, i18n.py
 ├── logging_system/            event_logger.py, export_manager.py
 ├── tests/                     162 automated tests
 ├── tools/gen_features.py      generates docs/features.md

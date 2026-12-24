@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from core.config import LOG_FORMATS, PERFORMANCE_PROFILES, RESOLUTIONS, AppConfig
 
-from .theme import DIM, cyber_font
+from .theme import DIM, TEXT, cyber_font
 
 
 def _check(text: str, value: bool) -> QCheckBox:
@@ -131,6 +131,11 @@ class SettingsDialog(QDialog):
         self.en_head = _check("Head pose & gaze (MediaPipe Face Landmarker)", c.enable_head)
         for x in (self.en_pose, self.en_hands, self.en_head):
             gl.addWidget(x)
+        note = QLabel("MediaPipe sends data about performance and usage to Google, but no images. After switching both "
+                      "MediaPipe modules off, restart the app; MediaPipe is then not loaded.")
+        note.setWordWrap(True)
+        note.setStyleSheet(f"color:{TEXT}")
+        gl.addWidget(note)
         f.addRow(g)
         return w
 

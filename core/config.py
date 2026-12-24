@@ -83,6 +83,8 @@ class AppConfig:
     # control
     gesture_control: bool = False        # OFF by default, must be enabled explicitly
     gesture_hold_seconds: float = 1.0
+    # privacy
+    privacy_notice_answered: bool = False    # the notice is shown before the first start
     # recording (never automatic)
     recording_dir: str = "recordings"
 
