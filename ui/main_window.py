@@ -249,6 +249,8 @@ class MainWindow(QMainWindow):
             self.timeline.add_system("CAMERA ONLINE", GREEN)
 
     def on_command(self, cmd: str) -> None:
+        if cmd == "toggle_skeleton" and self.settings_open:
+            return                          # the open dialog holds this setting, Save would undo it
         self.timeline.add_system(f"GESTURE COMMAND: {cmd.replace('_', ' ').upper()}", VIOLET)
         if cmd == "pause_tracking" and not self.b_pause.isChecked():
             self.b_pause.setChecked(True)
