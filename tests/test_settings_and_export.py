@@ -56,6 +56,33 @@ def test_only_one_settings_dialog_at_a_time(window, monkeypatch):
     assert len(opened) == 2
 
 
+def test_skeleton_gesture_does_not_change_the_setting_behind_the_open_dialog(window, monkeypatch):
+    """Save would silently undo it, because the dialog holds its own copy of the setting."""
+    from ui.settings_window import SettingsDialog
+    seen = []
+
+    def show(_dialog):
+        window.on_command("toggle_skeleton")
+        seen.append(window.cfg.show_skeleton)
+        return 1                            # Save
+
+    monkeypatch.setattr(SettingsDialog, "exec", show)
+    window.open_settings()
+    assert seen == [True] and window.cfg.show_skeleton is True
+    window.on_command("toggle_skeleton")    # works again after closing
+    assert window.cfg.show_skeleton is False
+
+
+def test_lost_camera_clears_the_live_values(window):
+    from ui.view_model import PersonView
+    window.persons.update_views([PersonView(1, "PERSON 001", 0.9, "active", 3.0)], "en")
+    assert list(window.persons.cards) == [1]
+    window.top.persons, window.top.fps = 1, 30.0
+    window.on_camera(False, "Camera signal lost - reconnecting...")
+    assert window.persons.cards == {}
+    assert (window.top.persons, window.top.fps) == (0, 0.0)
+
+
 @pytest.fixture()
 def export_as(window, monkeypatch):
     """Run the export as if the user had chosen this path and file type; returns the shown warnings."""

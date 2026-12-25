@@ -90,3 +90,20 @@ def test_language_option_applies_to_the_notice(launch):
     _, _, shown, path = launch("b_body", "--lang", "de")
     assert shown[0].b_body.text() == "Nur Körper"
     assert load_config(path)[0].language == "en"
+
+
+def test_notice_is_freed_after_the_answer():
+    """A leftover reference from its own buttons made Python crash when the app or the tests ended."""
+    import weakref
+
+    from PySide6.QtWidgets import QApplication
+
+    from ui.privacy_notice import PrivacyNotice
+    app = QApplication.instance() or QApplication([])
+    notice = PrivacyNotice()
+    notice.b_body.click()
+    assert notice.choice == "body"
+    freed = weakref.ref(notice)
+    del notice
+    assert freed() is None
+    app.processEvents()

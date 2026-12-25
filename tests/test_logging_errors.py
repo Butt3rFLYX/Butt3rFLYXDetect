@@ -136,6 +136,18 @@ def test_window_shows_logging_off_after_it_stopped(qapp, tmp_path):
     win.close()
 
 
+def test_logging_without_a_file_format_is_not_shown_as_on(qapp, tmp_path):
+    from ui.main_window import MainWindow
+    cfg = AppConfig(logging_enabled=True, log_formats=[], log_dir=str(tmp_path / "logs"))
+    w, msgs = _worker(cfg)
+    win = MainWindow(cfg, tmp_path / "config.json", w)
+    w._set_logging(cfg)
+    assert w.logger is None and not (tmp_path / "logs").exists()
+    assert len(msgs) == 1 and "no file format" in msgs[0]
+    assert not win.top.logging and not win.b_log.isChecked()
+    win.close()
+
+
 def test_logging_can_be_restarted_before_the_worker_saw_it_off(qapp, tmp_path):
     cfg = AppConfig(logging_enabled=True, log_formats=["csv"], log_dir=str(tmp_path))
     w, _ = _worker(cfg)

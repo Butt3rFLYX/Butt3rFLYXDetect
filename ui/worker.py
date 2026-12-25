@@ -240,7 +240,10 @@ class VisionWorker(QThread):
         if self.logger is not None:
             self.logger.close()
             self.logger = None
-        if cfg.logging_enabled and cfg.log_formats:
+        if cfg.logging_enabled and not cfg.log_formats:
+            self.error.emit("Logging could not be started: no file format is selected (Settings > LOGGING)")
+            self.logging_stopped.emit()
+        elif cfg.logging_enabled:
             try:
                 self.logger = EventLogger(cfg.resolve(cfg.log_dir), cfg.log_formats)
             except OSError as e:
