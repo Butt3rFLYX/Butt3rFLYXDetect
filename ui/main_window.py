@@ -244,6 +244,8 @@ class MainWindow(QMainWindow):
         if not ok:
             self.video.image = None
             self.video.message = msg
+            self.top.persons, self.top.fps = 0, 0.0         # old values would look like live ones
+            self.persons.update_views([], self.cfg.language)
             self.timeline.add_system(msg or "CAMERA OFFLINE", RED)
         else:
             self.timeline.add_system("CAMERA ONLINE", GREEN)

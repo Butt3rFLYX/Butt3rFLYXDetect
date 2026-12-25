@@ -73,6 +73,16 @@ def test_skeleton_gesture_does_not_change_the_setting_behind_the_open_dialog(win
     assert window.cfg.show_skeleton is False
 
 
+def test_lost_camera_clears_the_live_values(window):
+    from ui.view_model import PersonView
+    window.persons.update_views([PersonView(1, "PERSON 001", 0.9, "active", 3.0)], "en")
+    assert list(window.persons.cards) == [1]
+    window.top.persons, window.top.fps = 1, 30.0
+    window.on_camera(False, "Camera signal lost - reconnecting...")
+    assert window.persons.cards == {}
+    assert (window.top.persons, window.top.fps) == (0, 0.0)
+
+
 @pytest.fixture()
 def export_as(window, monkeypatch):
     """Run the export as if the user had chosen this path and file type; returns the shown warnings."""
