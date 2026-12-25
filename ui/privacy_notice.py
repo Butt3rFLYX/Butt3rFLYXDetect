@@ -38,8 +38,10 @@ class PrivacyNotice(QDialog):
         self.b_body = QPushButton(tr("privacy_body", language))
         self.b_all = QPushButton(tr("privacy_all", language))
         self.b_quit.clicked.connect(self.reject)
-        self.b_body.clicked.connect(lambda: self._choose("body"))
-        self.b_all.clicked.connect(lambda: self._choose("all"))
+        # Methods instead of lambdas: a lambda would keep a reference to this dialog inside its own
+        # button, and Python then crashes when both are cleaned up.
+        self.b_body.clicked.connect(self._choose_body)
+        self.b_all.clicked.connect(self._choose_all)
         for b in (self.b_quit, self.b_body, self.b_all):
             b.setAutoDefault(False)         # Enter must not choose by accident
             b.setMinimumHeight(38)
@@ -49,8 +51,12 @@ class PrivacyNotice(QDialog):
         row.addWidget(self.b_all)
         lay.addLayout(row)
 
-    def _choose(self, choice: str) -> None:
-        self.choice = choice
+    def _choose_body(self) -> None:
+        self.choice = "body"
+        self.accept()
+
+    def _choose_all(self) -> None:
+        self.choice = "all"
         self.accept()
 
 
