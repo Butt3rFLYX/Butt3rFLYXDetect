@@ -92,25 +92,28 @@ class PersonSnapshot:
         return h.primary.key if h.primary else f"fingers_{h.count}"
 
 
+_NO_CANDIDATE = object()   # not None: None is a real value ("nothing detected")
+
+
 class _Channel:
     """Single-valued state that must persist `min_dur` before it counts as changed."""
 
     def __init__(self) -> None:
         self.value: str | None = None
         self.since = 0.0
-        self.cand: str | None = None
+        self.cand: str | None | object = _NO_CANDIDATE
         self.cand_since = 0.0
 
     def update(self, value: str | None, t: float, min_dur: float):
         if value == self.value:
-            self.cand = None
+            self.cand = _NO_CANDIDATE
             return None
         if value != self.cand:
             self.cand, self.cand_since = value, t
         if t - self.cand_since >= min_dur:
             # the old state ended when the new one was first seen, not when it was confirmed
             prev, prev_dur = self.value, self.cand_since - self.since
-            self.value, self.since, self.cand = value, self.cand_since, None
+            self.value, self.since, self.cand = value, self.cand_since, _NO_CANDIDATE
             return prev, prev_dur
         return None
 
