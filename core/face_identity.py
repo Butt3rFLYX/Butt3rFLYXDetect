@@ -16,6 +16,19 @@ from .geometry import DEFAULT_MIN_KP_CONF, NOSE
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 
 
+def load_upright(path: str) -> np.ndarray:
+    """RGB image with the EXIF orientation applied. Phones store portrait photos sideways plus an
+    orientation note; face_recognition.load_image_file ignores the note and finds no face."""
+    from PIL import Image, ImageOps
+    with Image.open(path) as img:
+        img.load()          # a damaged picture must fail here, not inside the try below
+        try:
+            img = ImageOps.exif_transpose(img)
+        except Exception:  # noqa: BLE001, S110 - damaged EXIF data (many error types): use it as it is
+            pass
+        return np.array(img.convert("RGB"))
+
+
 class FaceIdentifier:
     def __init__(self, known_dir: str, tolerance: float = 0.6) -> None:
         import face_recognition as fr  # optional dependency
@@ -30,7 +43,7 @@ class FaceIdentifier:
                 if not img.lower().endswith(IMAGE_EXT):
                     continue
                 try:
-                    enc = fr.face_encodings(fr.load_image_file(os.path.join(sub, img)))
+                    enc = fr.face_encodings(load_upright(os.path.join(sub, img)))
                 except Exception:  # noqa: BLE001
                     continue
                 if enc:
