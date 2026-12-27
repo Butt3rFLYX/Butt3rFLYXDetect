@@ -279,6 +279,8 @@ IMAGE_EXT = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 class FaceIdentifier:
     def __init__(self, known_dir, tolerance=0.6):
         import face_recognition as fr  # nur laden, wenn gebraucht
+
+        from core.face_identity import load_upright
         self.fr = fr
         self.tolerance = tolerance
         self.encodings, self.labels = [], []
@@ -290,7 +292,7 @@ class FaceIdentifier:
                 if not img.lower().endswith(IMAGE_EXT):
                     continue
                 try:
-                    enc = fr.face_encodings(fr.load_image_file(os.path.join(sub, img)))
+                    enc = fr.face_encodings(load_upright(os.path.join(sub, img)))
                 except Exception as e:
                     print(f"  Übersprungen ({e}): {sub}/{img}")
                     continue
