@@ -2,8 +2,9 @@
 import math
 
 import numpy as np
+import pytest
 
-from core.action_engine import ActionEngine
+from core.action_engine import ActionEngine, _Channel
 from core.motion_analyzer import MotionAnalyzer
 from core.posture import analyse_pose
 from tests.synthetic import STAND_FRONT, back_view, detection, pose, side_view
@@ -200,6 +201,19 @@ def test_engine_flicker_is_not_reported():
         _, ev = eng.process(i / FPS, [detection(k, b)], [1], [], [], [])
         events += ev
     assert not any(e.label == "raising_right_hand" for e in events)
+
+
+@pytest.mark.parametrize("min_duration", [0.0, 0.5, 2.0])
+def test_previous_state_duration_excludes_the_confirmation_time(min_duration):
+    channel = _Channel()
+    changes = []
+    for i in range(100):
+        t = i / 10
+        change = channel.update("standing" if t < 5 else "sitting", t, min_duration)
+        if change is not None:
+            changes.append(change)
+    assert len(changes) == 2                  # standing, then sitting
+    assert changes[1] == ("standing", pytest.approx(5.0))
 
 
 def test_engine_left_event_has_duration():

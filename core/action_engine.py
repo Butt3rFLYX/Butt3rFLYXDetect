@@ -108,7 +108,8 @@ class _Channel:
         if value != self.cand:
             self.cand, self.cand_since = value, t
         if t - self.cand_since >= min_dur:
-            prev, prev_dur = self.value, t - self.since
+            # the old state ended when the new one was first seen, not when it was confirmed
+            prev, prev_dur = self.value, self.cand_since - self.since
             self.value, self.since, self.cand = value, self.cand_since, None
             return prev, prev_dur
         return None
