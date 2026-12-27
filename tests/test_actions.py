@@ -256,3 +256,16 @@ def test_teleport_resets_history_instead_of_fake_events():
     _, res = run(frames)
     keys = instant_keys(res)
     assert "jumping" not in keys and not any(k.startswith("turned") for k in keys)
+
+
+def test_duration_of_a_state_does_not_include_a_gap_after_it():
+    from core.action_engine import _Channel
+
+    channel = _Channel()
+    channel.update("fist", 0.0, 0.0)
+    assert channel.update("fist", 5.0, 0.5) is None      # last seen until 5.0 s
+    assert channel.update(None, 5.1, 0.5) is None        # short gap: nothing detected
+    assert channel.update("palm", 5.5, 0.5) is None
+    previous, duration = channel.update("palm", 6.0, 0.5)
+    assert previous == "fist"
+    assert abs(duration - 5.1) < 1e-9                    # not 5.5: the gap does not count

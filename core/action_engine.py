@@ -103,17 +103,21 @@ class _Channel:
         self.since = 0.0
         self.cand: str | None | object = _NO_CANDIDATE
         self.cand_since = 0.0
+        self.left_at: float | None = None     # when the current value was no longer seen
 
     def update(self, value: str | None, t: float, min_dur: float):
         if value == self.value:
-            self.cand = _NO_CANDIDATE
+            self.cand, self.left_at = _NO_CANDIDATE, None
             return None
+        if self.left_at is None:
+            self.left_at = t
         if value != self.cand:
             self.cand, self.cand_since = value, t
         if t - self.cand_since >= min_dur:
-            # the old state ended when the new one was first seen, not when it was confirmed
-            prev, prev_dur = self.value, self.cand_since - self.since
+            # the old state ended when it was no longer seen, not when the new one was confirmed
+            prev, prev_dur = self.value, self.left_at - self.since
             self.value, self.since, self.cand = value, self.cand_since, _NO_CANDIDATE
+            self.left_at = None
             return prev, prev_dur
         return None
 
