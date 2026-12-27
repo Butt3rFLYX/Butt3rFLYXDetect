@@ -2,8 +2,9 @@
 import math
 
 import numpy as np
+import pytest
 
-from core.action_engine import ActionEngine
+from core.action_engine import ActionEngine, _Channel
 from core.motion_analyzer import MotionAnalyzer
 from core.posture import analyse_pose
 from tests.synthetic import STAND_FRONT, back_view, detection, pose, side_view
@@ -202,6 +203,43 @@ def test_engine_flicker_is_not_reported():
     assert not any(e.label == "raising_right_hand" for e in events)
 
 
+@pytest.mark.parametrize("min_duration", [0.0, 0.5, 2.0])
+def test_previous_state_duration_excludes_the_confirmation_time(min_duration):
+    channel = _Channel()
+    changes = []
+    for i in range(100):
+        t = i / 10
+        change = channel.update("standing" if t < 5 else "sitting", t, min_duration)
+        if change is not None:
+            changes.append(change)
+    assert len(changes) == 2                  # standing, then sitting
+    assert changes[1] == ("standing", pytest.approx(5.0))
+
+
+def test_one_missed_detection_does_not_restart_a_state():
+    channel = _Channel()
+    changes = []
+    for i in range(100):
+        t = i / 10
+        value = None if i == 50 else ("fist" if t < 8 else "open_palm")      # hand not found in one frame
+        change = channel.update(value, t, 0.5)
+        if change is not None:
+            changes.append((channel.value, *change))
+    assert [c[0] for c in changes] == ["fist", "open_palm"]                  # fist is not reported twice
+    assert changes[1][1:] == ("fist", pytest.approx(8.0))
+
+
+def test_a_lost_detection_is_confirmed_like_any_other_change():
+    channel = _Channel()
+    changes = []
+    for i in range(100):
+        t = i / 10
+        change = channel.update("fist" if t < 5 else None, t, 0.5)
+        if change is not None:
+            changes.append((t, *change))
+    assert changes[1] == (pytest.approx(5.5), "fist", pytest.approx(5.0))
+
+
 def test_engine_left_event_has_duration():
     eng = ActionEngine()
     k, b = pose()
@@ -218,3 +256,16 @@ def test_teleport_resets_history_instead_of_fake_events():
     _, res = run(frames)
     keys = instant_keys(res)
     assert "jumping" not in keys and not any(k.startswith("turned") for k in keys)
+
+
+def test_duration_of_a_state_does_not_include_a_gap_after_it():
+    from core.action_engine import _Channel
+
+    channel = _Channel()
+    channel.update("fist", 0.0, 0.0)
+    assert channel.update("fist", 5.0, 0.5) is None      # last seen until 5.0 s
+    assert channel.update(None, 5.1, 0.5) is None        # short gap: nothing detected
+    assert channel.update("palm", 5.5, 0.5) is None
+    previous, duration = channel.update("palm", 6.0, 0.5)
+    assert previous == "fist"
+    assert abs(duration - 5.1) < 1e-9                    # not 5.5: the gap does not count
