@@ -99,6 +99,19 @@ def test_event_logger_all_formats(tmp_path):
     assert _count_events(tmp_path / "butt3rflyx.db") == 2
 
 
+def test_txt_log_says_prev_only_for_the_duration_of_a_previous_state(tmp_path):
+    ended = EventRecord("2026-11-19T17:30:06.000", 1, "ended", "arms_crossed", "PERSON 001: ARMS CROSSED ENDED",
+                        duration_s=2.0, t=2.0)
+    left = EventRecord("2026-11-19T17:30:09.000", 1, "left", "left", "PERSON 001 LEFT FRAME", duration_s=8.0, t=5.0)
+    lg = EventLogger(tmp_path, ["txt"])
+    lg.log([_ev(), ended, left])
+    lg.close()
+    lines = next(tmp_path.glob("*.txt")).read_text(encoding="utf-8").splitlines()
+    assert lines[0].endswith("IS STANDING (90%) [prev. 1.5s]")
+    assert lines[1].endswith("ARMS CROSSED ENDED [2.0s]")
+    assert lines[2].endswith("LEFT FRAME [8.0s]")
+
+
 def test_export_roundtrip(tmp_path):
     evs = [_ev(t=i, pid=i % 2 + 1) for i in range(5)]
     data = json.loads(export_events(evs, tmp_path / "x.json").read_text(encoding="utf-8"))

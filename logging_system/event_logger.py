@@ -102,7 +102,11 @@ class EventLogger:
                 self._files["json"].write(json.dumps(row, ensure_ascii=False) + "\n")
             if "txt" in self._files:
                 extra = f" ({row['confidence'] * 100:.0f}%)" if row["confidence"] is not None else ""
-                dur = f" [prev. {row['duration_s']:.1f}s]" if row["duration_s"] is not None else ""
+                dur = ""
+                if row["duration_s"] is not None:
+                    # A new state carries the duration of the previous one, "ended" and "left" their own.
+                    prefix = "prev. " if ev.event_type == "state" else ""
+                    dur = f" [{prefix}{row['duration_s']:.1f}s]"
                 self._files["txt"].write(f"{row['timestamp']}  {ev.text}{extra}{dur}\n")
             if self._db is not None:
                 self._db.execute(f"INSERT INTO events (session, {', '.join(FIELDS)}) VALUES (?{', ?' * len(FIELDS)})",
