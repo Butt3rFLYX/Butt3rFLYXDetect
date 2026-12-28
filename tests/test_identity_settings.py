@@ -104,3 +104,15 @@ def test_unusable_folder_path_is_reported_not_fatal(make_pipe, tmp_path):
     change(p, face_identity=True, known_faces_dir=str(tmp_path / ("x" * 300)))    # "file name too long"
     assert p.face_id is None
     assert p.status["identity"].startswith("error")
+
+
+@pytest.mark.parametrize("kind", ["rematched", "reacquired"])
+def test_name_is_not_passed_on_when_an_id_is_matched_again(make_pipe, kind):
+    p = make_pipe(face_identity=True)
+    add_named_person(p)
+    _, events = p.engine.process(1.0, [], [], [(1, kind)], None, None)      # may be somebody else now
+    assert p.engine.person_name(1) == "PERSON 001"
+    assert all("Example" not in ev.text for ev in events)
+    p.engine.add_name_vote(1, "Other")
+    p.engine.add_name_vote(1, "Other")
+    assert p.engine.person_name(1) == "Other"

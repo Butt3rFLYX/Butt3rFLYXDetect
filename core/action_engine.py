@@ -176,14 +176,12 @@ class ActionEngine:
                 events.append(self._event(None, pid, "left", "left", f"{name} LEFT FRAME", t, duration=dur))
             elif kind == "rematched":
                 st = self.persons.get(pid)
-                if st is not None:          # possibly a different person now: start a fresh history
-                    first, votes = st.first_seen, st.name_votes
-                    self.persons[pid] = _PersonState(pid, first, name_votes=votes)
+                if st is not None:          # possibly a different person now: start a fresh history,
+                    self.persons[pid] = _PersonState(pid, st.first_seen)     # without the old name
             elif kind in ("entered", "reacquired"):
                 if pid not in self.persons or kind == "reacquired":
                     old = self.persons.get(pid)
-                    self.persons[pid] = _PersonState(pid, old.first_seen if old else t,
-                                                     name_votes=old.name_votes if old else Counter())
+                    self.persons[pid] = _PersonState(pid, old.first_seen if old else t)
                 txt = "ENTERED FRAME" if kind == "entered" else "RE-ACQUIRED"
                 events.append(self._event(None, pid, kind, kind, f"{self.person_name(pid)} {txt}", t))
 

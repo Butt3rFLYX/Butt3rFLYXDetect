@@ -40,6 +40,7 @@ On first launch, the app shows a short privacy notice and asks whether it may us
 Then macOS asks for **camera permission** for the Terminal or Python – please allow it.
 The models are already in `models/`. If a file is missing, it is downloaded automatically from the official
 source (Ultralytics or Google MediaPipe); this can be disabled with `"allow_model_download": false` in `config.json`.
+A downloaded MediaPipe file is only used if its checksum is the expected one.
 
 Useful launch options:
 

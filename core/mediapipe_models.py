@@ -3,16 +3,23 @@
 rest of Butt3rFLYX keeps working."""
 from __future__ import annotations
 
+import hashlib
+import shutil
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-MODEL_URLS = {
-    "hand_landmarker.task": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
-    "face_landmarker.task": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+_BASE_URL = "https://storage.googleapis.com/mediapipe-models"
+# file name -> (URL of a fixed version, SHA-256 of that file)
+MODELS = {
+    "hand_landmarker.task": (f"{_BASE_URL}/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+                             "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"),
+    "face_landmarker.task": (f"{_BASE_URL}/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+                             "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"),
 }
+DOWNLOAD_TIMEOUT_S = 30     # without any data from the server
 
 
 class OptionalModelError(RuntimeError):
@@ -22,13 +29,16 @@ class OptionalModelError(RuntimeError):
 def ensure_model(path: Path, allow_download: bool) -> Path:
     if path.exists() and path.stat().st_size > 1000:
         return path
-    url = MODEL_URLS.get(path.name)
-    if not allow_download or url is None:
+    if not allow_download or path.name not in MODELS:
         raise OptionalModelError(f"Model file missing: {path}")
+    url, sha256 = MODELS[path.name]
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".part")
     try:
-        urllib.request.urlretrieve(url, tmp)
+        with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_S) as response, open(tmp, "wb") as f:
+            shutil.copyfileobj(response, f)
+        if hashlib.sha256(tmp.read_bytes()).hexdigest() != sha256:
+            raise ValueError("the file is damaged or not the expected version")
         tmp.replace(path)
     except Exception as e:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
